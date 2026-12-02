@@ -363,7 +363,7 @@ end
 
 local R = {
     Enabled = true,
-    Scale = 0.7,                    
+    Scale = 0.6,                    
     ToggleKey = Enum.KeyCode.Y,
 }
 
