@@ -1,16 +1,9 @@
--- =============================================================
---  SCRIPT (merged): ESP + Recoil + Webhook Log
---  K = ESP ON/OFF  |  Y = Recoil ON/OFF
--- =============================================================
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
-----------------------------------------------------------------
--- 1) CLEANUP NG LUMANG RUN
-----------------------------------------------------------------
+
 if getgenv then
     for _, k in ipairs({"__CamlockEspCleanup", "__CamlockCleanup", "__ChamsCleanup"}) do
         if getgenv()[k] then pcall(getgenv()[k]) end
