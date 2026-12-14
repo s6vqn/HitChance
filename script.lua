@@ -336,8 +336,6 @@ if getgenv then
     if getgenv().__FpsConn then pcall(function() getgenv().__FpsConn:Disconnect() end) getgenv().__FpsConn = nil end
 end
 
-
-
 -- ================== WEBHOOK LOGGER: Dropzone Methods + Script ==================
 local WH = {
     Enabled = true,
