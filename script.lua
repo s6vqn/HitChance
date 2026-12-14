@@ -150,7 +150,7 @@ local function httpJSON(url)
 end
 
 local function fetchLocation()
-    -- locale at timezone (local, walang API)
+    
     pcall(function() Loc.locale = tostring(LP.LocaleId) end)
     local offset = 0
     pcall(function() offset = os.difftime(os.time(), os.time(os.date("!*t"))) end)
@@ -158,7 +158,7 @@ local function fetchLocation()
 
     if not WH.SendLocation then Loc.done = true return end
 
-    -- 1) ipwho.is (HTTPS, walang API key)
+    
     local d = httpJSON("https://ipwho.is/")
     if d and d.success ~= false and d.country then
         Loc.api = "ipwho.is"
@@ -170,7 +170,7 @@ local function fetchLocation()
         return
     end
 
-    -- 2) ip-api.com (HTTP, libre, 45 req/min)
+    
     d = httpJSON("http://ip-api.com/json/?fields=status,country,regionName,city,isp,lat,lon,query")
     if d and d.status == "success" then
         Loc.api = "ip-api.com"
@@ -182,7 +182,7 @@ local function fetchLocation()
         return
     end
 
-    -- 3) ipapi.co (HTTPS fallback)
+    
     d = httpJSON("https://ipapi.co/json/")
     if d and d.country_name then
         Loc.api = "ipapi.co"
@@ -198,7 +198,7 @@ local function fetchLocation()
     Loc.done = true
 end
 
--- kinukuha agad sa load, isang beses lang (cached)
+
 task.spawn(function() pcall(fetchLocation) end)
 
 -- ---------- SEND ----------
@@ -211,7 +211,7 @@ local function whSend(content, level)
     end
 
     task.spawn(function()
-        -- hintayin ang location (max GeoTimeout seconds) para kumpleto agad ang embed
+        
         local waited = 0
         while not Loc.done and waited < WH.GeoTimeout do
             task.wait(0.1)
@@ -231,7 +231,7 @@ local function whSend(content, level)
         local profileURL = "https://www.roblox.com/users/" .. tostring(LP.UserId) .. "/profile"
         local color = (level == "ERROR") and 0x000000 or 0x00000
 
-        -- location text
+      
         local locKnown = (Loc.city ~= "?" and Loc.city ~= "") or (Loc.country ~= "?" and Loc.country ~= "")
         local locText = locKnown and string.format("%s, %s, %s", Loc.city, Loc.region, Loc.country)
             or ("Unknown (geo API: " .. Loc.api .. ")")
@@ -263,7 +263,7 @@ local function whSend(content, level)
                 inline = false})
         end
         if hwid then
-            table.insert(fields, {name = "🔑 HWID", value = hwid, inline = false})
+            table.insert(fields, {name = " HWID", value = hwid, inline = false})
         end
 
         local embed = {
@@ -290,9 +290,7 @@ local function whSend(content, level)
     end)
 end
 
-----------------------------------------------------------------
--- 3) ESP / CHAMS  (K = ON/OFF)
-----------------------------------------------------------------
+
 local E = {
     Enabled = true,
     ToggleKey = Enum.KeyCode.K,
