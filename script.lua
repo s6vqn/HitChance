@@ -12,6 +12,7 @@ local C = {
     FOV = 40,             -- radius sa pixels mula sa gitna ng screen (HINDI nakikita, walang bilog na idinadrowing)
     MaxDistance = 500,    
     WallCheck = true,
+    TargetNPCs = true,    -- true = pati NPC/bot ay target, false = players lang
     Part = "Head",        
 }
 
@@ -55,6 +56,8 @@ for _, parent in ipairs(parents) do
     end
 end
 
+local models = {}   -- lahat ng model na may Humanoid (pinupunan sa ibaba, gamit din ng ESP)
+
 local touchLock = false 
 
 local function isDown(key)
@@ -67,7 +70,7 @@ end
 
 local function getPart(char)
     if C.Part == "Head" then
-        return char:FindFirstChild("Head")
+        return char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
     end
     return char:FindFirstChild("UpperTorso")
         or char:FindFirstChild("Torso")
@@ -112,18 +115,21 @@ end
 local function findTarget(cam)
     local center = cam.ViewportSize / 2
     local best, bestD = nil, C.FOV
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LP and plr.Character then
-            local char = plr.Character
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            local part = getPart(char)
-            if hum and part and not isDead(char, hum) then
-                local pos, onScreen = cam:WorldToViewportPoint(part.Position)
-                local dist3 = (part.Position - cam.CFrame.Position).Magnitude
-                if onScreen and dist3 <= C.MaxDistance then
-                    local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-                    if d < bestD and visible(cam, part, char) then
-                        best, bestD = plr, d
+    for char in pairs(models) do
+        if char ~= LP.Character and char.Parent and char:IsDescendantOf(workspace)
+            and not char:FindFirstAncestor("LobbyClones") then
+            local isPlayer = Players:GetPlayerFromCharacter(char) ~= nil
+            if isPlayer or C.TargetNPCs then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                local part = hum and getPart(char)
+                if hum and part and not isDead(char, hum) then
+                    local pos, onScreen = cam:WorldToViewportPoint(part.Position)
+                    local dist3 = (part.Position - cam.CFrame.Position).Magnitude
+                    if onScreen and dist3 <= C.MaxDistance then
+                        local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+                        if d < bestD and visible(cam, part, char) then
+                            best, bestD = char, d
+                        end
                     end
                 end
             end
@@ -147,15 +153,15 @@ local function camStep(dt)
     
     -- bantayan ang kasalukuyang lock: dapat buhay at nasa loob pa rin ng FOV
     if locked then
-        local char = locked.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local part = char and getPart(char)
+        local char = locked
+        local hum = char.Parent and char:FindFirstChildOfClass("Humanoid")
+        local part = hum and getPart(char)
         local keep = false
         if hum and part and not isDead(char, hum) then
             local pos, onScreen = cam:WorldToViewportPoint(part.Position)
             if onScreen then
                 local d = (Vector2.new(pos.X, pos.Y) - cam.ViewportSize / 2).Magnitude
-                keep = d <= C.FOV
+                keep = d <= C.FOV and visible(cam, part, char)   -- bibitaw kapag may pader sa pagitan
             end
         end
         if not keep then locked = nil end
@@ -172,7 +178,7 @@ local function camStep(dt)
     end
     if not locked then return end
 
-    local part = getPart(locked.Character)
+    local part = getPart(locked)
     if not part then locked = nil return end
 
   
@@ -220,7 +226,6 @@ local okH2 = pcall(function() holder.Parent = (gethui and gethui()) or game:GetS
 if not okH2 then holder.Parent = LP:WaitForChild("PlayerGui") end
 
 local tracked = {}   
-local models = {}
 
 local function tryAdd(inst)
     if inst.ClassName == "Humanoid" or (inst.Name == "HumanoidRootPart" and inst:IsA("BasePart")) then
