@@ -7,9 +7,9 @@ local LP = Players.LocalPlayer
 local C = { 
     Enabled = false,
     HoldKey = Enum.UserInputType.MouseButton2,
-    ToggleKey = Enum.KeyCode.T,
-    Smoothing = 1.6,      -- 1 = snap, mas mataas = mas smooth. 1.6 = malakas pero smooth pa rin
-    FOV = 40,             -- radius sa pixels mula sa gitna ng screen (HINDI nakikita, walang bilog na idinadrowing)
+    ToggleKey = Enum.KeyCode.U,
+    Smoothing = 1.1,      -- 1 = snap, mas mataas = mas smooth. 1.1 = solid lock sa ulo; halos hindi ka makaalis kahit i-drag mo
+    FOV = 100,            -- radius sa pixels mula sa gitna ng screen (HINDI nakikita, walang bilog na idinadrowing)
     MaxDistance = 500,    
     WallCheck = true,
     TargetNPCs = true,    -- true = pati NPC/bot ay target, false = players lang
@@ -139,6 +139,7 @@ local function findTarget(cam)
 end
 
 local locked = nil
+local lastLogged = nil
 local tried = false
 local lastSearch, cachedCand = 0, nil
 
@@ -164,7 +165,7 @@ local function camStep(dt)
                 keep = d <= C.FOV and visible(cam, part, char)   -- bibitaw kapag may pader sa pagitan
             end
         end
-        if not keep then locked = nil end
+        if not keep then locked = nil lastLogged = nil end
     end
 
     -- maghanap ng bago (20 beses lang bawat segundo) kung wala pang lock
@@ -180,6 +181,10 @@ local function camStep(dt)
 
     local part = getPart(locked)
     if not part then locked = nil return end
+    if locked ~= lastLogged then
+        lastLogged = locked
+        print("[Camlock] lock:", locked.Name)
+    end
 
   
     local s = math.max(1, C.Smoothing)
@@ -407,7 +412,7 @@ if getgenv then
     end
 end
 
-print("[ESP+Camlock] Loaded. T = camlock ON/OFF (hold right click), K = ESP ON/OFF, Y = recoil ON/OFF.")
+print("[ESP+Camlock] Loaded. U = camlock ON/OFF (hold right click), K = ESP ON/OFF, Y = recoil ON/OFF.")
 
 ----------------------------------------------------------------
 -- RECOIL (bawas) - Y = ON/OFF
