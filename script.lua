@@ -8,10 +8,11 @@ local C = {
     Enabled = false,
     HoldKey = Enum.UserInputType.MouseButton2,
     ToggleKey = Enum.KeyCode.U,
-    Smoothing = 1.1,      -- 1 = snap, mas mataas = mas smooth. 1.1 = solid lock sa ulo; halos hindi ka makaalis kahit i-drag mo
-    FOV = 100,            -- radius sa pixels mula sa gitna ng screen (HINDI nakikita, walang bilog na idinadrowing)
+    Smoothing = 3,        -- 1 = snap, mas mataas = mas smooth. 3 = smooth na hatak papunta sa ulo habang hawak ang right click
+    FOV = 120,            -- radius sa pixels mula sa gitna ng screen (HINDI nakikita, walang bilog na idinadrowing)
     MaxDistance = 500,    
     WallCheck = true,
+    SwitchMargin = 30,    -- pixels: lilipat lang sa ibang target kapag mas malapit siya sa crosshair mo nang ganito kalayo kumpara sa nakalock (mas mataas = mas sticky)
     TargetNPCs = true,    -- true = pati NPC/bot ay target, false = players lang
     Part = "Head",        
 }
@@ -140,6 +141,15 @@ end
 
 local locked = nil
 local lastLogged = nil
+
+-- layo (pixels) ng ulo ng target mula sa gitna ng screen; nil kung wala sa screen
+local function screenDist(cam, char)
+    local part = char and char.Parent and getPart(char)
+    if not part then return nil end
+    local pos, onScreen = cam:WorldToViewportPoint(part.Position)
+    if not onScreen then return nil end
+    return (Vector2.new(pos.X, pos.Y) - cam.ViewportSize / 2).Magnitude
+end
 local tried = false
 local lastSearch, cachedCand = 0, nil
 
@@ -175,7 +185,14 @@ local function camStep(dt)
         cachedCand = findTarget(cam)
     end
     if not locked then
-        locked = cachedCand
+        locked = cachedCand   -- ang unang nairehistro sa FOV ang magiging focus
+    elseif cachedCand and cachedCand ~= locked then
+        -- FOCUS: dikit-dikit man sila, hindi lilipat maliban kung mas malapit na talaga sa crosshair mo ang iba
+        local dNew, dCur = screenDist(cam, cachedCand), screenDist(cam, locked)
+        if dNew and dCur and dNew + C.SwitchMargin < dCur then
+            locked = cachedCand
+            lastLogged = nil
+        end
     end
     if not locked then return end
 
