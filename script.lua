@@ -1,22 +1,13 @@
-local LP = game:GetService("Players").LocalPlayer
-local places = {LP:FindFirstChild("PlayerGui"), LP:FindFirstChild("PlayerScripts"), LP:FindFirstChild("Backpack"),
-    LP.Character, game:GetService("ReplicatedStorage"), game:GetService("ReplicatedFirst")}
-local words = {"camera", "aim", "recoil", "weapon", "gun", "firstperson", "fpp", "viewmodel"}
-local found = 0
-for _, root in ipairs(places) do
-    if root then
-        for _, d in ipairs(root:GetDescendants()) do
-            if d:IsA("LocalScript") or d:IsA("ModuleScript") then
-                local n = d.Name:lower()
-                for _, w in ipairs(words) do
-                    if n:find(w, 1, true) then
-                        found += 1
-                        print(d.ClassName, "|", d:GetFullName())
-                        break
-                    end
-                end
-            end
+local cam = workspace.CurrentCamera
+local n = 0
+for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("Humanoid") and d.Parent:IsA("Model") then
+        local m = d.Parent
+        local ok, dist = pcall(function() return math.floor((m:GetPivot().Position - cam.CFrame.Position).Magnitude) end)
+        if ok and dist < 150 then
+            n += 1
+            print("HUMANOID:", m.Name, "|", m:GetFullName(), "| dist:", dist, "| hp:", d.Health)
         end
     end
 end
-print("kabuuan:", found)
+print("may Humanoid sa loob ng 150 studs:", n)
