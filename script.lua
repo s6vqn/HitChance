@@ -320,7 +320,9 @@ local A = {
     FOV = 90,
     TargetPart = "Head",   -- Head default. Puwede ring "Torso" / "UpperTorso"
     TraceStrength = 1,     -- 0-1: gaano kasunod ang camera sa galaw ng target (takbo/lipat/talon/bagsak). Ikaw pa rin ang may hawak ng mouse.
-    LeadTime = 0.1,        -- prediction: 0 = off
+    LeadTime = 0.12,       -- prediction (segundo): 0 = off. Mas mataas = mas nauuna ang crosshair
+    BulletSpeed = 0,       -- studs/s ng bala; kapag may number, dumadagdag ang lead base sa layo (0 = off)
+    PredictFall = true,    -- isama ang gravity sa pagtalon/pagbagsak
     TeamCheck = true,
     ShowNPCs = true,
     WallCheck = true,
@@ -489,11 +491,18 @@ local function aimStep(dt)
     if not t then return end
 
     local tp = t.part.Position
-    if A.LeadTime > 0 then
+    local lead = A.LeadTime
+    if A.BulletSpeed > 0 then lead = lead + (tp - camPos).Magnitude / A.BulletSpeed end
+    if lead > 0 then
         local hum = t.model:FindFirstChildOfClass("Humanoid")
         local rp = hum and hum.RootPart
         if rp then
-            tp = tp + (rp.AssemblyLinearVelocity * A.LeadTime)
+            local v = rp.AssemblyLinearVelocity
+            -- kaliwa / kanan / harap / likod / talon / bagsak: lahat ng axis
+            tp = tp + v * lead
+            if A.PredictFall and hum.FloorMaterial == Enum.Material.Air then
+                tp = tp - Vector3.new(0, 0.5 * workspace.Gravity * lead * lead, 0)
+            end
         end
     end
 
@@ -521,7 +530,7 @@ local function aimStep(dt)
     if angle < 1e-4 then return end
 
     -- frame-rate independent: palaging bumabalik sa torso, Sensitivity ang bilis
-    local k = math.clamp(A.Sensitivity, 1, 10) * 0.4
+    local k = math.clamp(A.Sensitivity, 1, 10) * 0.25
     local ease = math.clamp((os.clock() - engagedAt) / math.max(A.EaseInTime, 0.01), 0, 1)
     ease = ease * ease * (3 - 2 * ease) -- smoothstep: walang biglaang flick
     local alpha = 1 - math.exp(-k * ease * dt)
