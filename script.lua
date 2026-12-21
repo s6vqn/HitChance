@@ -320,7 +320,8 @@ local A = {
     FOV = 90,
     TargetPart = "Head",   -- Head default. Puwede ring "Torso" / "UpperTorso"
     TraceStrength = 1,     -- 0-1: gaano kasunod ang camera sa galaw ng target (takbo/lipat/talon/bagsak). Ikaw pa rin ang may hawak ng mouse.
-    LeadTime = 0.12,       -- prediction (segundo): 0 = off. Mas mataas = mas nauuna ang crosshair
+    SmoothAim = 18,        -- anti-jitter: mas mababa = mas smooth (pero bahagyang mas huli). 12-30 ang saklaw
+    LeadTime = 0.17,       -- prediction (segundo): 0 = off. Mas mataas = mas nauuna ang crosshair
     BulletSpeed = 0,       -- studs/s ng bala; kapag may number, dumadagdag ang lead base sa layo (0 = off)
     PredictFall = true,    -- isama ang gravity sa pagtalon/pagbagsak
     TeamCheck = true,
@@ -372,7 +373,8 @@ end
 
 local function isAlive(model)
     local hum = model and model:FindFirstChildOfClass("Humanoid")
-    return hum and hum.Health > 0
+    if not hum then return true end -- NPC na walang Humanoid
+    return hum.Health > 0
 end
 
 local function visibleFrom(camPos, part, targetModel)
@@ -389,8 +391,10 @@ end
 local function candidates(camPos, cam, center)
     local list = {}
     for model in pairs(models) do
+        local lobby = workspace:FindFirstChild("LobbyClones")
         if model ~= LP.Character
             and model.Parent and model:IsDescendantOf(workspace)
+            and not (lobby and model:IsDescendantOf(lobby))
             and isAlive(model)
         then
             local plr = Players:GetPlayerFromCharacter(model)
@@ -490,17 +494,26 @@ local function aimStep(dt)
     local t = pickTarget(camPos)
     if not t then return end
 
-    local tp = t.part.Position
+    -- anti-jitter: i-smooth ang aim point (nanginginig ang Head/animation sa battlegrounds)
+    local raw = t.part.Position
+    if not t.sp or (t.sp - raw).Magnitude > 15 then
+        t.sp = raw
+    else
+        t.sp = t.sp:Lerp(raw, 1 - math.exp(-A.SmoothAim * dt))
+    end
+    local tp = t.sp
     local lead = A.LeadTime
     if A.BulletSpeed > 0 then lead = lead + (tp - camPos).Magnitude / A.BulletSpeed end
     if lead > 0 then
         local hum = t.model:FindFirstChildOfClass("Humanoid")
-        local rp = hum and hum.RootPart
+        local rp = (hum and hum.RootPart) or t.model:FindFirstChild("HumanoidRootPart")
         if rp then
-            local v = rp.AssemblyLinearVelocity
+            local vRaw = rp.AssemblyLinearVelocity
+            t.vel = t.vel and t.vel:Lerp(vRaw, 1 - math.exp(-10 * dt)) or vRaw
+            local v = t.vel
             -- kaliwa / kanan / harap / likod / talon / bagsak: lahat ng axis
             tp = tp + v * lead
-            if A.PredictFall and hum.FloorMaterial == Enum.Material.Air then
+            if A.PredictFall and hum and hum.FloorMaterial == Enum.Material.Air then
                 tp = tp - Vector3.new(0, 0.5 * workspace.Gravity * lead * lead, 0)
             end
         end
@@ -509,7 +522,7 @@ local function aimStep(dt)
     local current = cam.CFrame
 
     -- TRACE: sundan ang aktwal na galaw ng target (kaliwa/kanan/harap/talon/bagsak) mula frame hanggang frame
-    local dir = t.part.Position - camPos
+    local dir = t.sp - camPos
     if dir.Magnitude > 0.01 then
         dir = dir.Unit
         local last = t.lastDir
