@@ -17,6 +17,31 @@ do
     if ge.DZ_METHODS and ge.DZ_METHODS.unload then pcall(ge.DZ_METHODS.unload) end
 end
 
+-- remove leftovers of older scripts (their outlines would stack on top of these and look thicker)
+do
+    local ge = (type(getgenv) == "function" and getgenv()) or _G
+    for _, k in ipairs({ "__CamlockEspCleanup", "__CamlockCleanup", "__ChamsCleanup" }) do
+        if ge[k] then pcall(ge[k]) end
+    end
+    for _, n in ipairs({ "CamlockStep", "ChamsStep", "SoftAimStep" }) do
+        pcall(function() RunService:UnbindFromRenderStep(n) end)
+    end
+    local roots = {}
+    pcall(function() table.insert(roots, game:GetService("CoreGui")) end)
+    if LP:FindFirstChild("PlayerGui") then table.insert(roots, LP.PlayerGui) end
+    if gethui then
+        local okG, h = pcall(gethui)
+        if okG and h then table.insert(roots, h) end
+    end
+    for _, root in ipairs(roots) do
+        for _, c in ipairs(root:GetChildren()) do
+            if c.Name == "ChamsHolder" or c.Name == "CamlockBtn" or c.Name == "ExilWatermark" then
+                pcall(function() c:Destroy() end)
+            end
+        end
+    end
+end
+
 local CONFIG = {
     force_player_gui = false,            -- true = put overlay straight into PlayerGui (if the menu never shows)
     unload_key = Enum.KeyCode.F4,
@@ -34,6 +59,7 @@ local CONFIG = {
         fade_start     = 100,
         fade_end       = 800,
         fade_far       = 0.25,
+        strength       = 100,         -- outline strength %, lower = thinner looking outline
         enemy_color    = Color3.fromRGB(255, 60, 60),
         team_color     = Color3.fromRGB(80, 220, 120),
         npc_color      = Color3.fromRGB(255, 60, 60),
@@ -636,7 +662,9 @@ local function chams_step(dt)
                 end
 
                 local t = math.clamp((dist - E.fade_start) / math.max(E.fade_end - E.fade_start, 1), 0, 1)
-                local ot = math.floor(t * E.fade_far * 20 + 0.5) / 20
+                local base = t * E.fade_far
+                local ot = 1 - (1 - base) * (math.clamp(E.strength, 5, 100) / 100)
+                ot = math.floor(ot * 20 + 0.5) / 20
                 if o.ot ~= ot then
                     o.ot = ot
                     o.hl.OutlineTransparency = ot
@@ -1544,6 +1572,8 @@ local function build_menu()
     sEsp:AddToggle({ Name = "HP bar", Default = CONFIG.esp.hp_bar, Callback = function(v) CONFIG.esp.hp_bar = v end })
     sEsp:AddToggle({ Name = "NPC ESP", Default = CONFIG.esp.include_npcs, Callback = function(v) CONFIG.esp.include_npcs = v end })
     sEsp:AddToggle({ Name = "Hide teammates", Default = CONFIG.esp.team_check, Callback = function(v) CONFIG.esp.team_check = v end })
+    sEsp:AddSlider({ Name = "Outline strength", Min = 10, Max = 100, Step = 5, Suffix = " %", Default = CONFIG.esp.strength,
+        Callback = function(v) CONFIG.esp.strength = v end })
     sEsp:AddSlider({ Name = "Max outlines", Min = 5, Max = 30, Step = 1, Default = CONFIG.esp.max_outlines,
         Callback = function(v) CONFIG.esp.max_outlines = v end })
     sEsp:AddSlider({ Name = "Max distance", Min = 100, Max = 10000, Step = 100, Suffix = " studs", Default = CONFIG.esp.max_distance,
