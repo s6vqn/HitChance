@@ -12,47 +12,48 @@ local LP = Players.LocalPlayer
 
 print("[DZ] load start (v3.4 — DZ METHODS ui)")
 
+do
+    local ge = (type(getgenv) == "function" and getgenv()) or _G
+    if ge.DZ_METHODS and ge.DZ_METHODS.unload then pcall(ge.DZ_METHODS.unload) end
+end
+
 local CONFIG = {
     force_player_gui = false,            -- true = put overlay straight into PlayerGui (if the menu never shows)
     unload_key = Enum.KeyCode.F4,
+    cursor_key = Enum.KeyCode.LeftAlt,
     whitelist = {},                      -- ["Nickname" or UserId] = true — never draw / aim
 
-esp = {
+    esp = {
         enabled        = true,
         key            = Enum.KeyCode.F2,
-        outline        = true,
-        max_outlines   = 20,
-        box            = false,
-        name           = false,
-        distance       = false,
-        health         = false,
-        team_check     = true,
-        show_teammates = false,
+        hp_bar         = true,
         include_npcs   = true,
-        include_corpses = true,
-        corpse_color   = Color3.fromRGB(180, 180, 180),
-        max_distance   = 700,
+        team_check     = false,       -- true = hide teammates
+        max_outlines   = 20,
+        max_distance   = 5000,
+        fade_start     = 100,
+        fade_end       = 800,
+        fade_far       = 0.25,
         enemy_color    = Color3.fromRGB(255, 60, 60),
         team_color     = Color3.fromRGB(80, 220, 120),
-        npc_color      = Color3.fromRGB(255, 180, 60),
-        offscreen      = false,  -- arrows at screen edge for targets you can't see
+        npc_color      = Color3.fromRGB(255, 60, 60),
     },
 
     aim = {
         enabled       = false,
         key           = Enum.KeyCode.U,
-        sensitivity   = 5,        -- 1 (banayad) .. 10 (mabilis humatak)
-        max_deg       = 150,      -- limit ng bilis ng pag-ikot (deg/sec)
-        ease_in       = 0.35,     -- segundo: dahan-dahang lumalakas ang hatak pagka-lock
+        sensitivity   = 5,        -- 1 (gentle) .. 10 (fast pull)
+        max_deg       = 150,      -- camera turn speed limit (deg/sec)
+        ease_in       = 0.35,     -- seconds: pull ramps up smoothly after locking on
         smooth_aim    = 18,       -- anti-jitter (12-30)
-        lead          = 0.17,     -- prediction (segundo), 0 = off
+        lead          = 0.17,     -- prediction (seconds), 0 = off
         predict_fall  = true,
-        trace         = 1,        -- 0-1: sunod sa galaw ng target
-        break_speed   = 12,       -- px/frame ng mouse: bibitaw ang lock kapag mas mabilis ang hila mo
+        trace         = 1,        -- 0-1: how closely the camera follows the target's movement
+        break_speed   = 12,       -- mouse px/frame: the lock releases when you move the mouse faster than this
         sticky        = true,
         include_npcs  = true,
         fov           = 110,
-        max_distance  = 500,
+        max_distance  = 5000,
         team_check    = true,
         wall_check    = true,
         hit_part      = "Head",
@@ -466,203 +467,6 @@ hl_holder.Name = "DZ_Outlines"
 local okHL = overlay_parent ~= nil and pcall(function() hl_holder.Parent = overlay_parent end)
 if not okHL then hl_holder.Parent = LP:WaitForChild("PlayerGui") end
 screens[#screens + 1] = hl_holder
-local OUT_LIST = {}
-
--- ==== ESP (GUI overlay) ====
-
-local ESP = {}
-ESP.__index = ESP
-
-local UDim2_fromOffset = UDim2.fromOffset
-local UDim2_new = UDim2.new
-local Color3_fromRGB = Color3.fromRGB
-local Vector2_new = Vector2.new
-
-function ESP.new()
-    local self = setmetatable({}, ESP)
-
-    self._label, self._box_color = nil, nil
-    self._dist_m, self._dist_color = nil, nil
-    self._hp_key, self._name_color = nil, nil
-
-    self.box = Instance.new("Frame")
-    self.box.BackgroundTransparency = 1
-    self.box.BorderSizePixel = 0
-    self.box.ZIndex = 2
-    self.box.Visible = false
-    self.box.Parent = esp_gui
-    self.stroke = Instance.new("UIStroke")
-    self.stroke.Thickness = 1
-    self.stroke.Parent = self.box
-
-    self.name = Instance.new("TextLabel")
-    self.name.BackgroundTransparency = 1
-    self.name.Font = Enum.Font.GothamMedium
-    self.name.TextSize = 12
-    self.name.TextColor3 = Color3_fromRGB(255, 255, 255)
-    self.name.AnchorPoint = Vector2_new(0.5, 0)
-    self.name.AutomaticSize = Enum.AutomaticSize.XY
-    self.name.ZIndex = 3
-    self.name.Visible = false
-    self.name.Parent = esp_gui
-    local ns = Instance.new("UIStroke")
-    ns.Thickness = 1
-    ns.Color = Color3_fromRGB(0, 0, 0)
-    ns.Parent = self.name
-
-    self.dist = Instance.new("TextLabel")
-    self.dist.BackgroundTransparency = 1
-    self.dist.Font = Enum.Font.Gotham
-    self.dist.TextSize = 11
-    self.dist.TextColor3 = Color3_fromRGB(255, 255, 255)
-    self.dist.AnchorPoint = Vector2_new(0.5, 0)
-    self.dist.AutomaticSize = Enum.AutomaticSize.XY
-    self.dist.ZIndex = 3
-    self.dist.Visible = false
-    self.dist.Parent = esp_gui
-    local ds = Instance.new("UIStroke")
-    ds.Thickness = 1
-    ds.Color = Color3_fromRGB(0, 0, 0)
-    ds.Parent = self.dist
-
-    self.hp_bg = Instance.new("Frame")
-    self.hp_bg.BackgroundColor3 = Color3_fromRGB(10, 10, 10)
-    self.hp_bg.BorderSizePixel = 0
-    self.hp_bg.ZIndex = 2
-    self.hp_bg.Visible = false
-    self.hp_bg.Parent = esp_gui
-
-    self.hp = Instance.new("Frame")
-    self.hp.BorderSizePixel = 0
-    self.hp.ZIndex = 3
-    self.hp.Parent = self.hp_bg
-
-    self.hl = Instance.new("Highlight")
-    self.hl.FillTransparency = 1
-    self.hl.OutlineTransparency = 0
-    self.hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    self.hl.Enabled = false
-    self.hl.Parent = hl_holder
-
-    return self
-end
-
-function ESP:hide_parts()
-    self.box.Visible = false
-    self.name.Visible = false
-    self.dist.Visible = false
-    self.hp_bg.Visible = false
-end
-
-function ESP:hide()
-    self:hide_parts()
-    if self.hl.Enabled then self.hl.Enabled = false end
-end
-
-function ESP:outline(char, color, dist_studs, corpse)
-    if not CONFIG.esp.outline then
-        if self.hl.Enabled then self.hl.Enabled = false end
-        return
-    end
-    OUT_LIST[#OUT_LIST + 1] = { esp = self, char = char, color = color, dist = dist_studs + (corpse and 100000 or 0), real = dist_studs }
-end
-
-local function apply_outlines()
-    table.sort(OUT_LIST, function(a, b) return a.dist < b.dist end)
-    for i, e in ipairs(OUT_LIST) do
-        local hl = e.esp.hl
-        if i <= CONFIG.esp.max_outlines then
-            if hl.Adornee ~= e.char then hl.Adornee = e.char end
-            if e.esp._hl_color ~= e.color then
-                e.esp._hl_color = e.color
-                hl.OutlineColor = e.color
-            end
-            local t = math.clamp((e.real - 100) / 700, 0, 1)
-            local ot = math.floor(t * 0.25 * 20 + 0.5) / 20
-            if e.esp._hl_ot ~= ot then
-                e.esp._hl_ot = ot
-                hl.OutlineTransparency = ot
-            end
-            if not hl.Enabled then hl.Enabled = true end
-        elseif hl.Enabled then
-            hl.Enabled = false
-        end
-    end
-    OUT_LIST = {}
-end
-
-function ESP:destroy()
-    self.box:Destroy()
-    self.name:Destroy()
-    self.dist:Destroy()
-    self.hp_bg:Destroy()
-    self.hl:Destroy()
-end
-
-function ESP:render(char, hum, label, color, dist_studs, corpse)
-    self:outline(char, color, dist_studs, corpse)
-    local pos, size = body_box(char)
-    if not pos then
-        self:hide_parts()
-        return
-    end
-
-    local cx = pos.X + size.X * 0.5
-
-    self.box.Visible = CONFIG.esp.box
-    if self.box.Visible then
-        self.box.Position = UDim2_fromOffset(pos.X, pos.Y)
-        self.box.Size = UDim2_fromOffset(size.X, size.Y)
-        if self._box_color ~= color then
-            self._box_color = color
-            self.stroke.Color = color
-        end
-    end
-
-    self.name.Visible = CONFIG.esp.name
-    if self.name.Visible then
-        self.name.Position = UDim2_fromOffset(cx, pos.Y - 18)
-        if self._label ~= label then
-            self._label = label
-            self.name.Text = label
-        end
-        if self._name_color ~= color then
-            self._name_color = color
-            self.name.TextColor3 = color
-        end
-    end
-
-    self.dist.Visible = CONFIG.esp.distance
-    if self.dist.Visible then
-        self.dist.Position = UDim2_fromOffset(cx, pos.Y + size.Y + 2)
-        local meters = math.floor(dist_studs * 0.28)
-        if self._dist_m ~= meters then
-            self._dist_m = meters
-            self.dist.Text = string.format("%d m", meters)
-        end
-        if self._dist_color ~= color then
-            self._dist_color = color
-            self.dist.TextColor3 = color
-        end
-    end
-
-    if CONFIG.esp.health and hum then
-        local frac = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-        self.hp_bg.Visible = true
-        self.hp_bg.Position = UDim2_fromOffset(pos.X - 6, pos.Y)
-        self.hp_bg.Size = UDim2_fromOffset(3, size.Y)
-        local hp_key = math.floor(frac * 100)
-        if self._hp_key ~= hp_key then
-            self._hp_key = hp_key
-            self.hp.Position = UDim2_new(0, 0, 1 - frac, 0)
-            self.hp.Size = UDim2_new(1, 0, frac, 0)
-            self.hp.BackgroundColor3 = Color3_fromRGB(255, 70, 70):Lerp(Color3_fromRGB(70, 255, 70), frac)
-        end
-    else
-        self.hp_bg.Visible = false
-    end
-end
-
 -- ==== fov circle ====
 
 local fov_circle = Instance.new("Frame")
@@ -684,325 +488,198 @@ local fov_aspect = Instance.new("UIAspectRatioConstraint")
 fov_aspect.AspectRatio = 1
 fov_aspect.Parent = fov_circle
 
--- ==== ESP pools (declared before any consumer: offscreen / esp / unload) ====
+local ui_window = nil            -- custom menu window (.Toggle = visible)
+local ui_refs = {}               -- toggle handles so hotkeys keep the menu in sync
 
-local player_esp = {}
-local npc_esp = {}
-local npc_cache = {}
-local corpse_esp = {}
-local corpse_cache = {}
+-- ==== chams ESP: outline (Highlight) + HP bar ====
 
--- ==== off-screen indicators (arrows for entities outside viewport) ====
+local models = {}                -- every Model that has a Humanoid or HumanoidRootPart
+local chams = {}                 -- [model] = render state
+local chams_alive = true
+local chams_acc = 0
 
-local OFFSCREEN_MARGIN = 50
-local offscreen_indicators = {}
-
-local function get_offscreen_indicator(color)
-    for _, ind in ipairs(offscreen_indicators) do
-        if not ind.in_use and ind.color == color then
-            ind.in_use = true
-            ind.arrow.Visible = true
-            return ind
-        end
-    end
-    local arrow = Instance.new("ImageLabel")
-    arrow.BackgroundTransparency = 1
-    arrow.Image = "rbxassetid://13177036320"
-    arrow.Size = UDim2.fromOffset(28, 28)
-    arrow.ZIndex = 5
-    arrow.Visible = false
-    arrow.Parent = esp_gui
-    local ind = { arrow = arrow, color = color, in_use = true }
-    offscreen_indicators[#offscreen_indicators + 1] = ind
-    return ind
-end
-
-local function clear_offscreen_indicators()
-    for _, ind in ipairs(offscreen_indicators) do
-        ind.in_use = false
-        ind.arrow.Visible = false
-        ind.arrow.ImageColor3 = Color3.fromRGB(255, 255, 255)
+local function tryAdd(inst)
+    if inst.ClassName == "Humanoid" or (inst.Name == "HumanoidRootPart" and inst:IsA("BasePart")) then
+        local m = inst.Parent
+        if m and m:IsA("Model") then models[m] = true end
     end
 end
+local chams_conn = Workspace.DescendantAdded:Connect(tryAdd)
+task.spawn(function()
+    local n = 0
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if not chams_alive then return end
+        tryAdd(d)
+        n = n + 1
+        if n % 1500 == 0 then task.wait() end
+    end
+end)
 
-local function update_offscreen_indicators(camera)
-    clear_offscreen_indicators() -- pool resets every frame — arrows are recreated below
-    if not CONFIG.esp.enabled or not CONFIG.esp.offscreen then
-        return
-    end
-    local viewport = camera.ViewportSize
-    local center = viewport * 0.5
-    local cam_cframe = camera.CFrame
-    local cam_pos = cam_cframe.Position
-    local cam_look = cam_cframe.LookVector
-    local cam_right = cam_cframe.RightVector
-    
-    local function process_target(world_pos, color, label, dist)
-        local sp, on_screen = camera:WorldToViewportPoint(world_pos)
-        if on_screen and sp.Z > 0 then return end
-        
-        local rel = world_pos - cam_pos
-        if rel.Magnitude < 1 then return end
-        local dir = rel.Unit
-        
-        local angle = math.atan2(dir:Dot(cam_right), dir:Dot(cam_look)) -- 0 = ahead, ±pi = behind
-        local radius = math.min(viewport.X, viewport.Y) * 0.5 - OFFSCREEN_MARGIN
-        local screen_x = center.X + math.sin(angle) * radius
-        local screen_y = center.Y - math.cos(angle) * radius
-        
-        screen_x = math.clamp(screen_x, OFFSCREEN_MARGIN, viewport.X - OFFSCREEN_MARGIN)
-        screen_y = math.clamp(screen_y, OFFSCREEN_MARGIN, viewport.Y - OFFSCREEN_MARGIN)
-        
-        local ind = get_offscreen_indicator(color)
-        ind.arrow.Position = UDim2.fromOffset(screen_x, screen_y)
-        ind.arrow.Rotation = math.deg(angle) + 90
-        ind.arrow.ImageColor3 = color
-    end
-    
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LP then
-            local friendly = is_friendly(plr)
-            if not (CONFIG.esp.team_check and friendly) then
-                local char, _, root = get_character(plr)
-                if char and root then
-                    local dist = (root.Position - cam_pos).Magnitude
-                    if dist <= CONFIG.esp.max_distance then
-                        local color = friendly and CONFIG.esp.team_color or CONFIG.esp.enemy_color
-                        process_target(root.Position, color, plr.Name, dist)
-                    end
-                end
-            end
-        end
-    end
-    
-    if CONFIG.esp.include_npcs then
-        for _, e in ipairs(npc_cache) do
-            local root = e.root
-            if e.hum.Parent and root and root.Parent then
-                local dist = (root.Position - cam_pos).Magnitude
-                if dist <= CONFIG.esp.max_distance then
-                    process_target(root.Position, CONFIG.esp.npc_color, "NPC", dist)
-                end
-            end
-        end
-    end
-    
-    if CONFIG.esp.include_corpses then
-        for _, e in ipairs(corpse_cache) do
-            local root = e.root
-            if root and root.Parent then
-                local dist = (root.Position - cam_pos).Magnitude
-                if dist <= CONFIG.esp.max_distance then
-                    process_target(root.Position, CONFIG.esp.corpse_color, e.label, dist)
-                end
-            end
-        end
-    end
+local function chams_create(model)
+    local hl = Instance.new("Highlight")
+    hl.Adornee = model
+    hl.FillColor = Color3.new(1, 1, 1)
+    hl.FillTransparency = 1
+    hl.OutlineColor = CONFIG.esp.enemy_color
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Enabled = false
+    hl.Parent = hl_holder
+
+    local bb = Instance.new("BillboardGui")
+    bb.Size = UDim2.new(3.5, 0, 0.06, 0)
+    bb.StudsOffsetWorldSpace = Vector3.new(0, -3.7, 0)
+    bb.AlwaysOnTop = true
+    bb.LightInfluence = 0
+    bb.Enabled = false
+    bb.Parent = hl_holder
+
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.new(1, 0, 1, 0)
+    bg.BackgroundColor3 = Color3.new(0, 0, 0)
+    bg.BackgroundTransparency = 0.3
+    bg.BorderSizePixel = 0
+    bg.Parent = bb
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(1, 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+    fill.BorderSizePixel = 0
+    fill.Parent = bg
+
+    local o = { hl = hl, bb = bb, fill = fill, frac = -1, ot = -1 }
+    chams[model] = o
+    return o
 end
 
--- ==== ESP update ====
+local function chams_remove(model)
+    local o = chams[model]
+    if o then
+        pcall(function() o.hl:Destroy() end)
+        pcall(function() o.bb:Destroy() end)
+        chams[model] = nil
+    end
+end
 
 local function hide_all_esp()
-    for _, esp in pairs(player_esp) do esp:hide() end
-    for _, esp in pairs(npc_esp) do esp:hide() end
-    for _, esp in pairs(corpse_esp) do esp:hide() end
-end
-
--- ==== entity tracker: incremental, no full-map walks ====
--- old version walked Workspace:GetDescendants() twice every 3 s — on a raid map that
--- allocates a table of tens/hundreds of thousands of instances mid-fight (long stall → crash).
--- now: one background sliced scan at load, then DescendantAdded + a cheap per-4s rebuild
--- over the tracked humanoid set only.
-
-local tracked_hums = {}        -- [Humanoid] = Model — every humanoid ever seen in Workspace
-local tracker_stopped = false
-
-local function track_humanoid(hum)
-    if tracked_hums[hum] ~= nil then return end
-    local model = hum.Parent
-    if not model or not model:IsA("Model") then return end
-    tracked_hums[hum] = model
-end
-
-local function on_workspace_added(d)
-    if d:IsA("Humanoid") then
-        track_humanoid(d)
-    elseif d:IsA("Model") then
-        local h = d:FindFirstChildOfClass("Humanoid")
-        if h then track_humanoid(h) end
+    for _, o in pairs(chams) do
+        o.shown = false
+        o.hlOn = false
+        o.bbOn = false
+        o.hl.Enabled = false
+        o.bb.Enabled = false
     end
 end
 
-local function scan_workspace_sliced()
-    local stack = { Workspace }
-    local n = 0
-    while #stack > 0 and not tracker_stopped do
-        local node = stack[#stack]
-        stack[#stack] = nil
-        local ok, kids = pcall(node.GetChildren, node)
-        if ok then
-            for i = 1, #kids do
-                local k = kids[i]
-                if k:IsA("Humanoid") then track_humanoid(k) end
-                stack[#stack + 1] = k
+local function chams_step(dt)
+    chams_acc = chams_acc + dt
+    if chams_acc < 0.1 then return end
+    chams_acc = 0
+
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
+    local on = CONFIG.esp.enabled
+    local camPos = cam.CFrame.Position
+    local lobby = Workspace:FindFirstChild("LobbyClones")
+    local E = CONFIG.esp
+
+    local shownList = {}
+    for model in pairs(models) do
+        if not model.Parent or not model:IsDescendantOf(Workspace) then
+            models[model] = nil
+            chams_remove(model)
+        elseif model ~= LP.Character then
+            local o = chams[model]
+
+            local hum = o and o.hum
+            if not hum or hum.Parent ~= model then
+                hum = model:FindFirstChildOfClass("Humanoid")
             end
-        end
-        n = n + 1
-        if n % 400 == 0 then task.wait() end
-    end
-end
+            local root = o and o.root
+            if not root or root.Parent ~= model then
+                root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+                    or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
+            end
 
-local CORPSE_LIMIT = 48
-local NPC_LIMIT = 256
+            local plr = Players:GetPlayerFromCharacter(model)
+            local friendly = plr ~= nil and is_friendly(plr)
+            local hide = (not on) or (not root)
+                or (lobby ~= nil and model:IsDescendantOf(lobby))
+                or (hum ~= nil and hum.Health <= 0)
+                or (not E.include_npcs and plr == nil)
+                or (E.team_check and friendly)
+            local dist = 0
+            if not hide then
+                dist = (root.Position - camPos).Magnitude
+                if dist > E.max_distance then hide = true end
+            end
 
-local function rebuild_entity_caches()
-    local player_chars = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        local c = p.Character
-        if c then player_chars[c] = p end
-    end
-
-    local origin
-    local lp_char = LP.Character
-    if lp_char then
-        local lr = lp_char:FindFirstChild("HumanoidRootPart")
-        if lr then origin = lr.Position end
-    end
-
-    local alive, dead = {}, {}
-    for hum, model in pairs(tracked_hums) do
-        if not hum.Parent or not model.Parent or not model:IsDescendantOf(Workspace) then
-            tracked_hums[hum] = nil
-        else
-            local root = model_root(model)
-            if hum.Health > 0 then
-                if not player_chars[model] then
-                    alive[#alive + 1] = { model = model, hum = hum, root = root }
+            if hide then
+                if o and o.shown ~= false then
+                    o.shown = false
+                    o.hl.Enabled = false
+                    o.hlOn = false
+                    o.bb.Enabled = false
+                    o.bbOn = false
                 end
             else
-                local owner = player_chars[model]
-                dead[#dead + 1] = {
-                    model = model, hum = hum, root = root,
-                    label = owner and (owner.Name .. " (dead)") or "Corpse",
-                }
+                if not o then o = chams_create(model) end
+                o.hum, o.root = hum, root
+                o.shown = true
+                o.dist = dist
+                shownList[#shownList + 1] = o
+
+                local color = friendly and E.team_color or (plr and E.enemy_color or E.npc_color)
+                if o.color ~= color then
+                    o.color = color
+                    o.hl.OutlineColor = color
+                end
+
+                local t = math.clamp((dist - E.fade_start) / math.max(E.fade_end - E.fade_start, 1), 0, 1)
+                local ot = math.floor(t * E.fade_far * 20 + 0.5) / 20
+                if o.ot ~= ot then
+                    o.ot = ot
+                    o.hl.OutlineTransparency = ot
+                end
+                if o.adornee ~= root then
+                    o.adornee = root
+                    o.bb.Adornee = root
+                end
+                if o.bbOn ~= E.hp_bar then
+                    o.bbOn = E.hp_bar
+                    o.bb.Enabled = E.hp_bar
+                end
+
+                local frac = hum and math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) or 1
+                local fracR = math.floor(frac * 100 + 0.5) / 100
+                if fracR ~= o.frac then
+                    o.frac = fracR
+                    o.fill.Size = UDim2.new(fracR, 0, 1, 0)
+                    o.fill.BackgroundColor3 = Color3.fromHSV(fracR * 0.33, 1, 1)
+                end
             end
         end
     end
 
-    if origin then
-        local sort_by_dist = (function(a, b)
-            local da = a.root and a.root.Parent and (a.root.Position - origin).Magnitude or math.huge
-            local db = b.root and b.root.Parent and (b.root.Position - origin).Magnitude or math.huge
-            return da < db
-        end)
-        if #alive > NPC_LIMIT then
-            table.sort(alive, sort_by_dist)
-            for i = NPC_LIMIT + 1, #alive do alive[i] = nil end
-        end
-        if #dead > CORPSE_LIMIT then
-            table.sort(dead, sort_by_dist)
-            for i = CORPSE_LIMIT + 1, #dead do dead[i] = nil end
+    table.sort(shownList, function(a, b) return a.dist < b.dist end)
+    for i, o in ipairs(shownList) do
+        local want = i <= E.max_outlines
+        if o.hlOn ~= want then
+            o.hlOn = want
+            o.hl.Enabled = want
         end
     end
-
-    npc_cache = alive
-    corpse_cache = dead
 end
 
-local function update_esp(camera)
-    OUT_LIST = {}
-    for _, e in pairs(player_esp) do e:hide_parts() end
-    for _, e in pairs(npc_esp) do e:hide_parts() end
-    for _, e in pairs(corpse_esp) do e:hide_parts() end
-    local cam_pos = camera.CFrame.Position
-    local current_players = {}
+pcall(function() RunService:UnbindFromRenderStep("DZChamsStep") end)
+RunService:BindToRenderStep("DZChamsStep", Enum.RenderPriority.Camera.Value + 2, function(dt) pcall(chams_step, dt) end)
 
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LP then
-            current_players[plr] = true
-            local esp = player_esp[plr]
-            if not esp then
-                esp = ESP.new()
-                player_esp[plr] = esp
-            end
-
-            local char, hum, root = get_character(plr)
-            local friendly = is_friendly(plr)
-            local dist = root and (root.Position - cam_pos).Magnitude or math.huge
-            local drawable = char ~= nil
-                and dist <= CONFIG.esp.max_distance
-                and not (CONFIG.esp.team_check and friendly and not CONFIG.esp.show_teammates)
-
-            if drawable then
-                local color = friendly and CONFIG.esp.team_color or CONFIG.esp.enemy_color
-                esp:render(char, hum, plr.Name, color, dist)
-            else
-                esp:hide()
-            end
-        end
-    end
-
-    for plr, esp in pairs(player_esp) do
-        if not current_players[plr] then
-            esp:destroy()
-            player_esp[plr] = nil
-        end
-    end
-
-    if not (CONFIG.esp.enabled and CONFIG.esp.include_npcs) then
-        for _, esp in pairs(npc_esp) do esp:hide() end
-    else
-        local active = {}
-        for _, e in ipairs(npc_cache) do
-            active[e.model] = true
-            local esp = npc_esp[e.model]
-            if not esp then
-                esp = ESP.new()
-                npc_esp[e.model] = esp
-            end
-            local root = e.root
-            local dist = root and root.Parent and (root.Position - cam_pos).Magnitude or math.huge
-            if e.hum.Parent and e.hum.Health > 0 and dist <= CONFIG.esp.max_distance then
-                esp:render(e.model, e.hum, "NPC", CONFIG.esp.npc_color, dist)
-            else
-                esp:hide()
-            end
-        end
-        for model, esp in pairs(npc_esp) do
-            if not active[model] then
-                esp:destroy()
-                npc_esp[model] = nil
-            end
-        end
-    end
-
-    if not (CONFIG.esp.enabled and CONFIG.esp.include_corpses) then
-        for _, esp in pairs(corpse_esp) do esp:hide() end
-    else
-        local active = {}
-        for _, e in ipairs(corpse_cache) do
-            active[e.model] = true
-            local esp = corpse_esp[e.model]
-            if not esp then
-                esp = ESP.new()
-                corpse_esp[e.model] = esp
-            end
-            local root = e.root
-            local dist = root and root.Parent and (root.Position - cam_pos).Magnitude or math.huge
-            if e.hum.Parent and e.hum.Health <= 0 and dist <= CONFIG.esp.max_distance then
-                esp:render(e.model, e.hum, e.label, CONFIG.esp.corpse_color, dist, true)
-            else
-                esp:hide()
-            end
-        end
-        for model, esp in pairs(corpse_esp) do
-            if not active[model] then
-                esp:destroy()
-                corpse_esp[model] = nil
-            end
-        end
-    end
-    apply_outlines()
+local function chams_cleanup()
+    chams_alive = false
+    pcall(function() chams_conn:Disconnect() end)
+    pcall(function() RunService:UnbindFromRenderStep("DZChamsStep") end)
+    for m in pairs(chams) do chams_remove(m) end
+    for m in pairs(models) do models[m] = nil end
 end
 
 -- ==== smooth soft-aim (U / F3 / menu) ====
@@ -1023,29 +700,28 @@ end
 local function aim_candidates(camera)
     local center = camera.ViewportSize * 0.5
     local cam_pos = camera.CFrame.Position
+    local lobby = Workspace:FindFirstChild("LobbyClones")
     local list = {}
-    local function consider(model, hum)
-        if hum and hum.Health <= 0 then return end
-        local part = aim_part(model)
-        if not part or not part:IsA("BasePart") then return end
-        if (part.Position - cam_pos).Magnitude > CONFIG.aim.max_distance then return end
-        local sp, on = camera:WorldToViewportPoint(part.Position)
-        if not on or sp.Z <= 0 then return end
-        local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
-        if d <= CONFIG.aim.fov then
-            list[#list + 1] = { model = model, hum = hum, part = part, d = d }
-        end
-    end
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LP and not (CONFIG.aim.team_check and is_friendly(plr)) then
-            local char, hum = get_character(plr)
-            if char then consider(char, hum) end
-        end
-    end
-    if CONFIG.aim.include_npcs then
-        for _, e in ipairs(npc_cache) do
-            if e.hum.Parent and e.model.Parent and e.model ~= LP.Character and not in_lobby(e.model) then
-                consider(e.model, e.hum)
+    for model in pairs(models) do
+        if model ~= LP.Character and model.Parent and model:IsDescendantOf(Workspace)
+            and not (lobby ~= nil and model:IsDescendantOf(lobby)) then
+            local plr = Players:GetPlayerFromCharacter(model)
+            if (plr ~= nil or CONFIG.aim.include_npcs)
+                and not (CONFIG.aim.team_check and plr ~= nil and is_friendly(plr)) then
+                local hum = model:FindFirstChildOfClass("Humanoid")
+                if not hum or hum.Health > 0 then
+                    local part = aim_part(model)
+                    if part and part:IsA("BasePart")
+                        and (part.Position - cam_pos).Magnitude <= CONFIG.aim.max_distance then
+                        local sp, on = camera:WorldToViewportPoint(part.Position)
+                        if on and sp.Z > 0 then
+                            local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                            if d <= CONFIG.aim.fov then
+                                list[#list + 1] = { model = model, hum = hum, part = part, d = d }
+                            end
+                        end
+                    end
+                end
             end
         end
     end
@@ -1112,7 +788,6 @@ local function aim_step(dt)
         AIMX.target = nil
         return
     end
-    if ui_window and ui_window.Toggle == true then return end
 
     local now = os.clock()
     local okd, md = pcall(function() return UserInputService:GetMouseDelta() end)
@@ -1278,7 +953,6 @@ if LP.Character then
     on_character_added(LP.Character)
 end
 bind(LP.CharacterAdded:Connect(on_character_added))
-bind(Workspace.DescendantAdded:Connect(on_workspace_added))
 
 local unloaded = false
 
@@ -1286,7 +960,6 @@ local function unload()
     if unloaded then return end
     unloaded = true
     running = false
-    tracker_stopped = true
     pcall(function() RunService:UnbindFromRenderStep("DZAimStep") end)
     pcall(recoilRestore)
 
@@ -1309,17 +982,7 @@ local function unload()
 
     ui_window = nil
 
-    for _, esp in pairs(player_esp) do pcall(function() esp:destroy() end) end
-    for _, esp in pairs(npc_esp) do pcall(function() esp:destroy() end) end
-    for _, esp in pairs(corpse_esp) do pcall(function() esp:destroy() end) end
-    for _, ind in ipairs(offscreen_indicators) do pcall(function() ind.arrow:Destroy() end) end
-    player_esp = {}
-    npc_esp = {}
-    npc_cache = {}
-    corpse_esp = {}
-    corpse_cache = {}
-    tracked_hums = {}
-    offscreen_indicators = {}
+    pcall(chams_cleanup)
 
     for _, g in ipairs(screens) do
         pcall(function() g:Destroy() end)
@@ -1399,6 +1062,7 @@ local function build_menu()
     R.key = key_from(saved.keys.recoil, R.key)
     CONFIG.esp.key = key_from(saved.keys.esp, CONFIG.esp.key)
     CONFIG.unload_key = key_from(saved.keys.unload, CONFIG.unload_key)
+    CONFIG.cursor_key = key_from(saved.keys.cursor, CONFIG.cursor_key)
     ui_window = Window
 
     local U = { binding = nil, drag = nil, slide = nil }
@@ -1446,7 +1110,7 @@ local function build_menu()
     -- ---- window ----
     local win = mk("CanvasGroup", {
         Name = "Window", Size = UDim2.fromOffset(690, 460),
-        Position = UDim2.new(0.5, -345, 0.5, -230),
+        Position = UDim2.new(0, 30, 0.5, -230),
         BackgroundColor3 = C.bg, BorderSizePixel = 0, GroupTransparency = 1, Visible = false,
     }, menu_gui)
     corner(win, 12)
@@ -1856,7 +1520,7 @@ local function build_menu()
     local sTune = new_section(tAim.right, "Tuning")
     sTune:AddSlider({ Name = "Sensitivity", Min = 1, Max = 10, Step = 0.5, Default = CONFIG.aim.sensitivity,
         Callback = function(v) CONFIG.aim.sensitivity = v end })
-    sTune:AddSlider({ Name = "FOV", Min = 20, Max = 400, Step = 5, Suffix = " px", Default = CONFIG.aim.fov,
+    sTune:AddSlider({ Name = "FOV radius", Min = 20, Max = 400, Step = 5, Suffix = " px", Default = CONFIG.aim.fov,
         Callback = function(v) CONFIG.aim.fov = v end })
     sTune:AddSlider({ Name = "Prediction", Min = 0, Max = 400, Step = 5, Suffix = " ms", Default = math.floor(CONFIG.aim.lead * 1000 + 0.5),
         Callback = function(v) CONFIG.aim.lead = v / 1000 end })
@@ -1866,37 +1530,29 @@ local function build_menu()
         Callback = function(v) CONFIG.aim.trace = v / 100 end })
     sTune:AddSlider({ Name = "Release speed", Min = 4, Max = 40, Step = 1, Suffix = " px", Default = CONFIG.aim.break_speed,
         Callback = function(v) CONFIG.aim.break_speed = v end })
-    sTune:AddSlider({ Name = "Max distance", Min = 50, Max = 1000, Step = 10, Suffix = " studs", Default = CONFIG.aim.max_distance,
+    sTune:AddSlider({ Name = "Max distance", Min = 100, Max = 10000, Step = 100, Suffix = " studs", Default = CONFIG.aim.max_distance,
         Callback = function(v) CONFIG.aim.max_distance = v end })
 
     -- ================= VISUAL =================
     local tVis = add_tab("VISUAL")
-    local sEsp = new_section(tVis.left, "ESP")
-    ui_refs.esp = sEsp:AddToggle({ Name = "Enabled", Default = CONFIG.esp.enabled,
+    local sEsp = new_section(tVis.left, "ESP chams (outline)")
+    ui_refs.esp = sEsp:AddToggle({ Name = "Outline ESP", Default = CONFIG.esp.enabled,
         Callback = function(v)
             CONFIG.esp.enabled = v
             if not v then hide_all_esp() end
         end })
-    sEsp:AddToggle({ Name = "Outline", Default = CONFIG.esp.outline, Callback = function(v) CONFIG.esp.outline = v end })
-    sEsp:AddToggle({ Name = "Box", Default = CONFIG.esp.box, Callback = function(v) CONFIG.esp.box = v end })
-    sEsp:AddToggle({ Name = "Name", Default = CONFIG.esp.name, Callback = function(v) CONFIG.esp.name = v end })
-    sEsp:AddToggle({ Name = "Distance", Default = CONFIG.esp.distance, Callback = function(v) CONFIG.esp.distance = v end })
-    sEsp:AddToggle({ Name = "Health bar", Default = CONFIG.esp.health, Callback = function(v) CONFIG.esp.health = v end })
-    sEsp:AddToggle({ Name = "Ignore teammates", Default = CONFIG.esp.team_check, Callback = function(v) CONFIG.esp.team_check = v end })
-    sEsp:AddToggle({ Name = "Show teammates", Default = CONFIG.esp.show_teammates, Callback = function(v) CONFIG.esp.show_teammates = v end })
+    sEsp:AddToggle({ Name = "HP bar", Default = CONFIG.esp.hp_bar, Callback = function(v) CONFIG.esp.hp_bar = v end })
     sEsp:AddToggle({ Name = "NPC ESP", Default = CONFIG.esp.include_npcs, Callback = function(v) CONFIG.esp.include_npcs = v end })
-    sEsp:AddToggle({ Name = "Off-screen arrows", Default = CONFIG.esp.offscreen, Callback = function(v) CONFIG.esp.offscreen = v end })
-    sEsp:AddToggle({ Name = "Corpse ESP", Default = CONFIG.esp.include_corpses, Callback = function(v) CONFIG.esp.include_corpses = v end })
+    sEsp:AddToggle({ Name = "Hide teammates", Default = CONFIG.esp.team_check, Callback = function(v) CONFIG.esp.team_check = v end })
     sEsp:AddSlider({ Name = "Max outlines", Min = 5, Max = 30, Step = 1, Default = CONFIG.esp.max_outlines,
         Callback = function(v) CONFIG.esp.max_outlines = v end })
-    sEsp:AddSlider({ Name = "Max distance", Min = 50, Max = 1500, Step = 10, Suffix = " studs", Default = CONFIG.esp.max_distance,
+    sEsp:AddSlider({ Name = "Max distance", Min = 100, Max = 10000, Step = 100, Suffix = " studs", Default = CONFIG.esp.max_distance,
         Callback = function(v) CONFIG.esp.max_distance = v end })
 
     local sCol = new_section(tVis.left, "Colors")
     sCol:AddSwatches({ Name = "Enemy", Colors = SWATCH, Default = CONFIG.esp.enemy_color, Callback = function(c) CONFIG.esp.enemy_color = c end })
     sCol:AddSwatches({ Name = "Team", Colors = SWATCH, Default = CONFIG.esp.team_color, Callback = function(c) CONFIG.esp.team_color = c end })
     sCol:AddSwatches({ Name = "NPC", Colors = SWATCH, Default = CONFIG.esp.npc_color, Callback = function(c) CONFIG.esp.npc_color = c end })
-    sCol:AddSwatches({ Name = "Corpse", Colors = SWATCH, Default = CONFIG.esp.corpse_color, Callback = function(c) CONFIG.esp.corpse_color = c end })
 
     local sRec = new_section(tVis.right, "Recoil")
     ui_refs.recoil = sRec:AddToggle({ Name = "Recoil control", Default = R.Enabled,
@@ -1916,7 +1572,7 @@ local function build_menu()
     sGen:AddButton({ Name = "Unload script", Risky = true, Callback = unload })
 
     local sKeys = new_section(tMisc.right, "Keybinds")
-    sKeys:AddLabel("Click a key button, then press the key you want. Esc = cancel.")
+    sKeys:AddLabel("Click a key button, then press the key you want. Esc = cancel. The menu stays visible while you play; hold the Free cursor key to click it when your mouse is locked.")
     local function bind_key(name, id, get, set)
         sKeys:AddKeybind({ Name = name, Get = get,
             Set = function(k)
@@ -1930,11 +1586,53 @@ local function build_menu()
     bind_key("Aim toggle", "aim", function() return CONFIG.aim.key end, function(k) CONFIG.aim.key = k end)
     bind_key("Recoil toggle", "recoil", function() return R.key end, function(k) R.key = k end)
     bind_key("ESP toggle", "esp", function() return CONFIG.esp.key end, function(k) CONFIG.esp.key = k end)
+    bind_key("Free cursor (hold)", "cursor", function() return CONFIG.cursor_key end, function(k) CONFIG.cursor_key = k end)
     bind_key("Unload", "unload", function() return CONFIG.unload_key end, function(k) CONFIG.unload_key = k end)
 
     -- ================= THEME =================
     local tTheme = add_tab("THEME")
-    local sAcc = new_section(tTheme.left, "Accent (blue)")
+    local STYLES = {
+        Navy  = { bg = Color3.fromRGB(9, 13, 25), panel = Color3.fromRGB(16, 23, 43), elem = Color3.fromRGB(27, 38, 68),
+                  stroke = Color3.fromRGB(38, 54, 96), text = Color3.fromRGB(230, 237, 252), muted = Color3.fromRGB(125, 140, 176) },
+        Black = { bg = Color3.fromRGB(5, 5, 7), panel = Color3.fromRGB(13, 13, 16), elem = Color3.fromRGB(26, 26, 32),
+                  stroke = Color3.fromRGB(44, 44, 54), text = Color3.fromRGB(236, 236, 242), muted = Color3.fromRGB(138, 138, 152) },
+    }
+    local function apply_style(name)
+        local to = STYLES[name]
+        if not to then return end
+        local from = {}
+        for k, v in pairs(C) do from[k] = v end
+        for k, v in pairs(to) do C[k] = v end
+        local function remap(c)
+            for k, old in pairs(from) do
+                if near(c, old) then return C[k] end
+            end
+            return nil
+        end
+        for _, d in ipairs(win:GetDescendants()) do
+            if d:IsA("GuiObject") then
+                for _, p in ipairs({ "BackgroundColor3", "TextColor3", "PlaceholderColor3" }) do
+                    local ok, cur = pcall(function() return d[p] end)
+                    if ok and typeof(cur) == "Color3" then
+                        local n = remap(cur)
+                        if n then d[p] = n end
+                    end
+                end
+            elseif d:IsA("UIStroke") then
+                local n = remap(d.Color)
+                if n then d.Color = n end
+            end
+        end
+        win.BackgroundColor3 = C.bg
+    end
+
+    local sAcc = new_section(tTheme.left, "Style and accent")
+    sAcc:AddDropdown({ Name = "Style", Values = { "Navy", "Black" }, Default = saved.style or "Navy",
+        Callback = function(v)
+            apply_style(v)
+            saved.style = v
+            save_cfg()
+        end })
     sAcc:AddSwatches({ Name = "Accent color", Colors = ACCENTS, Default = ACCENTS[tonumber(saved.accent) or 1],
         Callback = function(c, i)
             set_accent(c)
@@ -1999,6 +1697,7 @@ local function build_menu()
 
     -- finish
     apply_panels()
+    if saved.style and STYLES[saved.style] and saved.style ~= "Navy" then apply_style(saved.style) end
     if bg_text ~= "" then set_bg(bg_text) end
     local ia = tonumber(saved.accent)
     if ia and ACCENTS[ia] then set_accent(ACCENTS[ia]) end
@@ -2018,14 +1717,6 @@ end
 
 -- ==== loops ====
 
-task.spawn(scan_workspace_sliced)
-task.spawn(function()
-    while running do
-        pcall(rebuild_entity_caches)
-        sleep_running(1.5)
-    end
-end)
-
 task.spawn(function()
     while running do
         pcall(resolve_team)
@@ -2033,31 +1724,15 @@ task.spawn(function()
     end
 end)
 
-local VIS_INTERVAL = 1 / 30
-local vis_last = 0
-
 bind(RunService.RenderStepped:Connect(function()
     if not running then return end
     local camera = Workspace.CurrentCamera
     if not camera then return end
 
-    local menu_open = ui_window ~= nil and ui_window.Toggle == true
-    if menu_open then
+    -- menu stays visible while playing; hold the cursor key to free the mouse and click it
+    if ui_window ~= nil and ui_window.Toggle == true and UserInputService:IsKeyDown(CONFIG.cursor_key) then
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
         UserInputService.MouseIconEnabled = true
-    end
-
-    -- visual layer (ESP/offscreen) runs at 30 Hz max; aim below stays per-frame
-    local now = os.clock()
-    if now - vis_last >= VIS_INTERVAL then
-        vis_last = now
-        if CONFIG.esp.enabled then
-            pcall(update_esp, camera)
-            pcall(update_offscreen_indicators, camera)
-        else
-            hide_all_esp()
-            clear_offscreen_indicators()
-        end
     end
 
     local viewport = camera.ViewportSize
@@ -2070,16 +1745,7 @@ bind(RunService.RenderStepped:Connect(function()
 
 end))
 
-bind(Players.PlayerRemoving:Connect(function(plr)
-    local esp = player_esp[plr]
-    if esp then
-        esp:destroy()
-        player_esp[plr] = nil
-    end
-    if npc_esp[plr] then
-        npc_esp[plr]:destroy()
-        npc_esp[plr] = nil
-    end
+bind(Players.PlayerRemoving:Connect(function()
     resolve_team()
 end))
 
@@ -2120,9 +1786,6 @@ local genv = (type(getgenv) == "function" and getgenv()) or _G
 genv.DZ_METHODS = {
     config = CONFIG,
     unload = unload,
-    esp = player_esp,
-    npc_esp = npc_esp,
-    corpse_esp = corpse_esp,
     team = TEAM,
     resolve_team = resolve_team,
     dump_team = dump_team,
