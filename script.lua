@@ -35,20 +35,7 @@ esp = {
         enemy_color    = Color3.fromRGB(255, 60, 60),
         team_color     = Color3.fromRGB(80, 220, 120),
         npc_color      = Color3.fromRGB(255, 180, 60),
-        
-        -- Minimap / Radar
-        minimap_enabled = true,
-        minimap_size = 200,
-        minimap_position = "topright", -- "topright", "topleft", "bottomright", "bottomleft"
-        minimap_range = 1000,          -- studs radius shown on minimap
-        minimap_show_players = true,
-        minimap_show_npcs = true,
-        minimap_show_corpses = true,
-        minimap_show_team = true,
-        minimap_rotation = true,       -- rotate with camera
-        minimap_background = true,
-        minimap_bg_color = Color3.fromRGB(10, 10, 15),
-        minimap_border_color = Color3.fromRGB(60, 60, 80),
+        offscreen      = false,  -- arrows at screen edge for targets you can't see
     },
 
     aim = {
@@ -479,7 +466,7 @@ hl_holder.Name = "DZ_Outlines"
 local okHL = overlay_parent ~= nil and pcall(function() hl_holder.Parent = overlay_parent end)
 if not okHL then hl_holder.Parent = LP:WaitForChild("PlayerGui") end
 screens[#screens + 1] = hl_holder
-local OUT_COUNT = 0
+local OUT_LIST = {}
 
 -- ==== ESP (GUI overlay) ====
 
@@ -572,29 +559,36 @@ function ESP:hide()
     if self.hl.Enabled then self.hl.Enabled = false end
 end
 
-function ESP:outline(char, color, dist_studs)
-    local hl = self.hl
+function ESP:outline(char, color, dist_studs, corpse)
     if not CONFIG.esp.outline then
-        if hl.Enabled then hl.Enabled = false end
+        if self.hl.Enabled then self.hl.Enabled = false end
         return
     end
-    OUT_COUNT = OUT_COUNT + 1
-    if OUT_COUNT > CONFIG.esp.max_outlines then
-        if hl.Enabled then hl.Enabled = false end
-        return
+    OUT_LIST[#OUT_LIST + 1] = { esp = self, char = char, color = color, dist = dist_studs + (corpse and 100000 or 0), real = dist_studs }
+end
+
+local function apply_outlines()
+    table.sort(OUT_LIST, function(a, b) return a.dist < b.dist end)
+    for i, e in ipairs(OUT_LIST) do
+        local hl = e.esp.hl
+        if i <= CONFIG.esp.max_outlines then
+            if hl.Adornee ~= e.char then hl.Adornee = e.char end
+            if e.esp._hl_color ~= e.color then
+                e.esp._hl_color = e.color
+                hl.OutlineColor = e.color
+            end
+            local t = math.clamp((e.real - 100) / 700, 0, 1)
+            local ot = math.floor(t * 0.25 * 20 + 0.5) / 20
+            if e.esp._hl_ot ~= ot then
+                e.esp._hl_ot = ot
+                hl.OutlineTransparency = ot
+            end
+            if not hl.Enabled then hl.Enabled = true end
+        elseif hl.Enabled then
+            hl.Enabled = false
+        end
     end
-    if hl.Adornee ~= char then hl.Adornee = char end
-    if self._hl_color ~= color then
-        self._hl_color = color
-        hl.OutlineColor = color
-    end
-    local t = math.clamp((dist_studs - 100) / 700, 0, 1)
-    local ot = math.floor(t * 0.25 * 20 + 0.5) / 20
-    if self._hl_ot ~= ot then
-        self._hl_ot = ot
-        hl.OutlineTransparency = ot
-    end
-    if not hl.Enabled then hl.Enabled = true end
+    OUT_LIST = {}
 end
 
 function ESP:destroy()
@@ -605,8 +599,8 @@ function ESP:destroy()
     self.hl:Destroy()
 end
 
-function ESP:render(char, hum, label, color, dist_studs)
-    self:outline(char, color, dist_studs)
+function ESP:render(char, hum, label, color, dist_studs, corpse)
+    self:outline(char, color, dist_studs, corpse)
     local pos, size = body_box(char)
     if not pos then
         self:hide_parts()
@@ -690,7 +684,7 @@ local fov_aspect = Instance.new("UIAspectRatioConstraint")
 fov_aspect.AspectRatio = 1
 fov_aspect.Parent = fov_circle
 
--- ==== ESP pools (declared before any consumer: offscreen / esp / minimap / unload) ====
+-- ==== ESP pools (declared before any consumer: offscreen / esp / unload) ====
 
 local player_esp = {}
 local npc_esp = {}
@@ -733,7 +727,7 @@ end
 
 local function update_offscreen_indicators(camera)
     clear_offscreen_indicators() -- pool resets every frame — arrows are recreated below
-    if not CONFIG.esp.enabled then
+    if not CONFIG.esp.enabled or not CONFIG.esp.offscreen then
         return
     end
     local viewport = camera.ViewportSize
@@ -916,7 +910,7 @@ local function rebuild_entity_caches()
 end
 
 local function update_esp(camera)
-    OUT_COUNT = 0
+    OUT_LIST = {}
     for _, e in pairs(player_esp) do e:hide_parts() end
     for _, e in pairs(npc_esp) do e:hide_parts() end
     for _, e in pairs(corpse_esp) do e:hide_parts() end
@@ -996,7 +990,7 @@ local function update_esp(camera)
             local root = e.root
             local dist = root and root.Parent and (root.Position - cam_pos).Magnitude or math.huge
             if e.hum.Parent and e.hum.Health <= 0 and dist <= CONFIG.esp.max_distance then
-                esp:render(e.model, e.hum, e.label, CONFIG.esp.corpse_color, dist)
+                esp:render(e.model, e.hum, e.label, CONFIG.esp.corpse_color, dist, true)
             else
                 esp:hide()
             end
@@ -1008,280 +1002,8 @@ local function update_esp(camera)
             end
         end
     end
+    apply_outlines()
 end
-
--- ==== Minimap / Radar ====
-
-local minimap_gui = nil
-local minimap_container = nil
-local minimap_background = nil
-local minimap_border = nil
-local minimap_center_dot = nil
-local minimap_dots = {}
-local minimap_labels = {}
-local MINIMAP_DOT_POOL = {}
-
-local function create_minimap()
-    if minimap_gui then return end
-    
-    local size = CONFIG.esp.minimap_size
-    local pos = CONFIG.esp.minimap_position
-    local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
-    
-    local x, y = 20, 20
-    if pos == "topright" then
-        x = viewport.X - size - 20
-        y = 20
-    elseif pos == "bottomleft" then
-        x = 20
-        y = viewport.Y - size - 20
-    elseif pos == "bottomright" then
-        x = viewport.X - size - 20
-        y = viewport.Y - size - 20
-    end
-    
-    minimap_gui = Instance.new("ScreenGui")
-    minimap_gui.Name = "PD_Minimap"
-    minimap_gui.ResetOnSpawn = false
-    minimap_gui.IgnoreGuiInset = true
-    minimap_gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    minimap_gui.DisplayOrder = 997
-    minimap_gui.Parent = esp_gui.Parent
-    
-    minimap_container = Instance.new("Frame")
-    minimap_container.Name = "Container"
-    minimap_container.Size = UDim2.fromOffset(size, size)
-    minimap_container.Position = UDim2.fromOffset(x, y)
-    minimap_container.BackgroundTransparency = 1
-    minimap_container.ClipsDescendants = true
-    minimap_container.Parent = minimap_gui
-    
-    if CONFIG.esp.minimap_background then
-        minimap_background = Instance.new("Frame")
-        minimap_background.Name = "Background"
-        minimap_background.Size = UDim2.fromScale(1, 1)
-        minimap_background.BackgroundColor3 = CONFIG.esp.minimap_bg_color
-        minimap_background.BorderSizePixel = 0
-        minimap_background.ZIndex = 1
-        minimap_background.Parent = minimap_container
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 4)
-        corner.Parent = minimap_background
-        
-        minimap_border = Instance.new("UIStroke")
-        minimap_border.Color = CONFIG.esp.minimap_border_color
-        minimap_border.Thickness = 1
-        minimap_border.Parent = minimap_background
-    end
-    
-    minimap_center_dot = Instance.new("Frame")
-    minimap_center_dot.Name = "CenterDot"
-    minimap_center_dot.Size = UDim2.fromOffset(6, 6)
-    minimap_center_dot.AnchorPoint = Vector2.new(0.5, 0.5)
-    minimap_center_dot.Position = UDim2.fromScale(0.5, 0.5)
-    minimap_center_dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    minimap_center_dot.BorderSizePixel = 0
-    minimap_center_dot.ZIndex = 10
-    minimap_center_dot.Parent = minimap_container
-    local ccorner = Instance.new("UICorner")
-    ccorner.CornerRadius = UDim.new(1, 0)
-    ccorner.Parent = minimap_center_dot
-    local cstroke = Instance.new("UIStroke")
-    cstroke.Color = Color3.fromRGB(0, 0, 0)
-    cstroke.Thickness = 1
-    cstroke.Parent = minimap_center_dot
-    
-    local compass = Instance.new("TextLabel")
-    compass.Name = "Compass"
-    compass.Size = UDim2.fromOffset(size, 20)
-    compass.Position = UDim2.fromScale(0, 0)
-    compass.BackgroundTransparency = 1
-    compass.Text = "N"
-    compass.TextColor3 = Color3.fromRGB(200, 200, 200)
-    compass.TextSize = 12
-    compass.Font = Enum.Font.GothamBold
-    compass.ZIndex = 11
-    compass.Parent = minimap_container
-    
-    local legend = Instance.new("TextLabel")
-    legend.Name = "Legend"
-    legend.Size = UDim2.fromOffset(size - 10, 60)
-    legend.Position = UDim2.fromOffset(5, size - 65)
-    legend.BackgroundTransparency = 1
-    legend.Text = "● Enemy  ● Team  ● NPC  ■ Corpse"
-    legend.TextColor3 = Color3.fromRGB(180, 180, 180)
-    legend.TextSize = 10
-    legend.Font = Enum.Font.Gotham
-    legend.TextXAlignment = Enum.TextXAlignment.Left
-    legend.TextYAlignment = Enum.TextYAlignment.Top
-    legend.ZIndex = 11
-    legend.Parent = minimap_container
-end
-
-local MINIMAP_FREES = {}       -- [key] = { free dots stack }
-local MINIMAP_IN_USE = {}      -- dots acquired this frame
-
-local function dot_key(color, square)
-    return string.format("%d_%d_%d_%s",
-        math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5),
-        square and "s" or "c")
-end
-
-local function acquire_dot(color, square)
-    local key = dot_key(color, square)
-    local stack = MINIMAP_FREES[key]
-    local dot
-    if stack and #stack > 0 then
-        dot = stack[#stack]
-        stack[#stack] = nil
-        dot.frame.BackgroundColor3 = color
-        dot.frame.Visible = true
-    else
-        local frame = Instance.new("Frame")
-        local px = square and 5 or 6
-        frame.Size = UDim2.fromOffset(px, px)
-        frame.AnchorPoint = Vector2.new(0.5, 0.5)
-        frame.BackgroundColor3 = color
-        frame.BorderSizePixel = 0
-        frame.Visible = true
-        frame.ZIndex = 5
-        frame.Parent = minimap_container
-        if not square then
-            local corner = Instance.new("UICorner")
-            corner.CornerRadius = UDim.new(1, 0)
-            corner.Parent = frame
-        end
-        dot = { frame = frame, key = key, in_use = true, is_square = square }
-        MINIMAP_DOT_POOL[#MINIMAP_DOT_POOL + 1] = dot
-    end
-    dot.in_use = true
-    MINIMAP_IN_USE[#MINIMAP_IN_USE + 1] = dot
-    return dot
-end
-
-local function get_minimap_dot(color) return acquire_dot(color, false) end
-local function get_minimap_square(color) return acquire_dot(color, true) end
-
-local function clear_minimap_dots()
-    for i = #MINIMAP_IN_USE, 1, -1 do
-        local dot = MINIMAP_IN_USE[i]
-        dot.in_use = false
-        dot.frame.Visible = false
-        local stack = MINIMAP_FREES[dot.key]
-        if not stack then
-            stack = {}
-            MINIMAP_FREES[dot.key] = stack
-        end
-        stack[#stack + 1] = dot
-        MINIMAP_IN_USE[i] = nil
-    end
-end
-
-local function reset_minimap_pool()
-    for _, dot in ipairs(MINIMAP_DOT_POOL) do pcall(function() dot.frame:Destroy() end) end
-    MINIMAP_DOT_POOL = {}
-    MINIMAP_FREES = {}
-    MINIMAP_IN_USE = {}
-end
-
-local function world_to_minimap(world_pos, cam_pos, cam_look, cam_right, size, range, rotation_enabled)
-    local relative = world_pos - cam_pos
-    local dist = relative.Magnitude
-    if dist > range then return nil end
-    
-    local scale = size / (range * 2)
-    local x, z
-    
-    if rotation_enabled then
-        x = relative:Dot(cam_right) * scale   -- camera basis: right stays right at any yaw
-        z = relative:Dot(cam_look) * scale    -- forward stays up
-    else
-        x = relative.X * scale
-        z = -relative.Z * scale               -- north (-Z world) up
-    end
-    
-    local center = size * 0.5
-    local screen_x = center + x
-    local screen_y = center - z
-    
-    local margin = 4
-    if screen_x < margin or screen_x > size - margin or screen_y < margin or screen_y > size - margin then
-        return nil
-    end
-    
-    return Vector2.new(screen_x, screen_y), dist
-end
-
-local function update_minimap(camera)
-    if not CONFIG.esp.enabled or not CONFIG.esp.minimap_enabled then
-        if minimap_gui then minimap_gui.Enabled = false end
-        clear_minimap_dots()
-        return
-    end
-    
-    if not minimap_gui then
-        create_minimap()
-    end
-    minimap_gui.Enabled = true
-    
-    local cam_pos = camera.CFrame.Position
-    local cam_look = camera.CFrame.LookVector
-    local cam_right = camera.CFrame.RightVector
-    local size = CONFIG.esp.minimap_size
-    local range = CONFIG.esp.minimap_range
-    local rotation = CONFIG.esp.minimap_rotation
-    
-    clear_minimap_dots()
-    
-    if CONFIG.esp.minimap_show_players then
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LP then
-                local char, _, root = get_character(plr)
-                if char and root then
-                    local friendly = is_friendly(plr)
-                    if friendly and not CONFIG.esp.minimap_show_team then continue end
-                    if not friendly and not CONFIG.esp.minimap_show_players then continue end
-                    
-                    local pos, dist = world_to_minimap(root.Position, cam_pos, cam_look, cam_right, size, range, rotation)
-                    if pos then
-                        local color = friendly and CONFIG.esp.team_color or CONFIG.esp.enemy_color
-                        local dot = get_minimap_dot(color)
-                        dot.frame.Position = UDim2.fromOffset(pos.X, pos.Y)
-                    end
-                end
-            end
-        end
-    end
-    
-    if CONFIG.esp.minimap_show_npcs then
-        for _, e in ipairs(npc_cache) do
-            local root = e.root
-            if e.hum.Parent and e.hum.Health > 0 and root and root.Parent then
-                local pos = world_to_minimap(root.Position, cam_pos, cam_look, cam_right, size, range, rotation)
-                if pos then
-                    local dot = get_minimap_dot(CONFIG.esp.npc_color)
-                    dot.frame.Position = UDim2.fromOffset(pos.X, pos.Y)
-                end
-            end
-        end
-    end
-    
-    if CONFIG.esp.minimap_show_corpses then
-        for _, e in ipairs(corpse_cache) do
-            local root = e.root
-            if root and root.Parent then
-                local pos = world_to_minimap(root.Position, cam_pos, cam_look, cam_right, size, range, rotation)
-                if pos then
-                    local dot = get_minimap_square(CONFIG.esp.corpse_color)
-                    dot.frame.Position = UDim2.fromOffset(pos.X, pos.Y)
-                end
-            end
-        end
-    end
-end
-
-local ui_window = nil            -- custom menu window (.Toggle = visible)
-local ui_refs = {}               -- toggle handles so hotkeys keep the menu in sync
 
 -- ==== smooth soft-aim (U / F3 / menu) ====
 
@@ -1591,8 +1313,6 @@ local function unload()
     for _, esp in pairs(npc_esp) do pcall(function() esp:destroy() end) end
     for _, esp in pairs(corpse_esp) do pcall(function() esp:destroy() end) end
     for _, ind in ipairs(offscreen_indicators) do pcall(function() ind.arrow:Destroy() end) end
-    if minimap_gui then pcall(function() minimap_gui:Destroy() end) end
-    reset_minimap_pool()
     player_esp = {}
     npc_esp = {}
     npc_cache = {}
@@ -1600,12 +1320,6 @@ local function unload()
     corpse_cache = {}
     tracked_hums = {}
     offscreen_indicators = {}
-    MINIMAP_DOT_POOL = {}
-    minimap_gui = nil
-    minimap_container = nil
-    minimap_background = nil
-    minimap_border = nil
-    minimap_center_dot = nil
 
     for _, g in ipairs(screens) do
         pcall(function() g:Destroy() end)
@@ -2110,16 +1824,6 @@ local function build_menu()
         end
     end
 
-    local function minimap_rebuild()
-        if minimap_gui then pcall(function() minimap_gui:Destroy() end) end
-        minimap_gui = nil
-        minimap_container = nil
-        minimap_background = nil
-        minimap_border = nil
-        minimap_center_dot = nil
-        reset_minimap_pool()
-    end
-
     local SWATCH = {
         Color3.fromRGB(255, 60, 60), Color3.fromRGB(255, 150, 50), Color3.fromRGB(255, 220, 60),
         Color3.fromRGB(80, 220, 120), Color3.fromRGB(60, 220, 255), Color3.fromRGB(70, 130, 255),
@@ -2181,6 +1885,7 @@ local function build_menu()
     sEsp:AddToggle({ Name = "Ignore teammates", Default = CONFIG.esp.team_check, Callback = function(v) CONFIG.esp.team_check = v end })
     sEsp:AddToggle({ Name = "Show teammates", Default = CONFIG.esp.show_teammates, Callback = function(v) CONFIG.esp.show_teammates = v end })
     sEsp:AddToggle({ Name = "NPC ESP", Default = CONFIG.esp.include_npcs, Callback = function(v) CONFIG.esp.include_npcs = v end })
+    sEsp:AddToggle({ Name = "Off-screen arrows", Default = CONFIG.esp.offscreen, Callback = function(v) CONFIG.esp.offscreen = v end })
     sEsp:AddToggle({ Name = "Corpse ESP", Default = CONFIG.esp.include_corpses, Callback = function(v) CONFIG.esp.include_corpses = v end })
     sEsp:AddSlider({ Name = "Max outlines", Min = 5, Max = 30, Step = 1, Default = CONFIG.esp.max_outlines,
         Callback = function(v) CONFIG.esp.max_outlines = v end })
@@ -2203,27 +1908,6 @@ local function build_menu()
         Callback = function(v) R.Scale = v / 100 end,
         Commit = function() if R.Enabled then pcall(recoilApply) end end })
     sRec:AddLabel("100% = original recoil, lower = less recoil. Re-equip the gun if nothing changes.")
-
-    local sRad = new_section(tVis.right, "Radar")
-    sRad:AddToggle({ Name = "Minimap", Default = CONFIG.esp.minimap_enabled,
-        Callback = function(v) CONFIG.esp.minimap_enabled = v minimap_rebuild() end })
-    sRad:AddDropdown({ Name = "Position", Values = { "topright", "topleft", "bottomright", "bottomleft" }, Default = CONFIG.esp.minimap_position,
-        Callback = function(v) CONFIG.esp.minimap_position = v minimap_rebuild() end })
-    sRad:AddSlider({ Name = "Size", Min = 100, Max = 400, Step = 10, Suffix = " px", Default = CONFIG.esp.minimap_size,
-        Callback = function(v) CONFIG.esp.minimap_size = v end, Commit = minimap_rebuild })
-    sRad:AddSlider({ Name = "Range", Min = 200, Max = 3000, Step = 50, Suffix = " studs", Default = CONFIG.esp.minimap_range,
-        Callback = function(v) CONFIG.esp.minimap_range = v end })
-    sRad:AddToggle({ Name = "Show players", Default = CONFIG.esp.minimap_show_players, Callback = function(v) CONFIG.esp.minimap_show_players = v end })
-    sRad:AddToggle({ Name = "Show team", Default = CONFIG.esp.minimap_show_team, Callback = function(v) CONFIG.esp.minimap_show_team = v end })
-    sRad:AddToggle({ Name = "Show NPCs", Default = CONFIG.esp.minimap_show_npcs, Callback = function(v) CONFIG.esp.minimap_show_npcs = v end })
-    sRad:AddToggle({ Name = "Show corpses", Default = CONFIG.esp.minimap_show_corpses, Callback = function(v) CONFIG.esp.minimap_show_corpses = v end })
-    sRad:AddToggle({ Name = "Rotate with camera", Default = CONFIG.esp.minimap_rotation, Callback = function(v) CONFIG.esp.minimap_rotation = v end })
-    sRad:AddToggle({ Name = "Background", Default = CONFIG.esp.minimap_background,
-        Callback = function(v)
-            CONFIG.esp.minimap_background = v
-            if minimap_background then minimap_background.Visible = v end
-            if minimap_border then minimap_border.Visible = v end
-        end })
 
     -- ================= MISC =================
     local tMisc = add_tab("MISC")
@@ -2363,19 +2047,16 @@ bind(RunService.RenderStepped:Connect(function()
         UserInputService.MouseIconEnabled = true
     end
 
-    -- visual layer (ESP/offscreen/minimap) runs at 30 Hz max; aim below stays per-frame
+    -- visual layer (ESP/offscreen) runs at 30 Hz max; aim below stays per-frame
     local now = os.clock()
     if now - vis_last >= VIS_INTERVAL then
         vis_last = now
         if CONFIG.esp.enabled then
             pcall(update_esp, camera)
             pcall(update_offscreen_indicators, camera)
-            pcall(update_minimap, camera)
         else
             hide_all_esp()
             clear_offscreen_indicators()
-            if minimap_gui then minimap_gui.Enabled = false end
-            clear_minimap_dots()
         end
     end
 
@@ -2385,23 +2066,6 @@ bind(RunService.RenderStepped:Connect(function()
         fov_circle.Position = UDim2.fromOffset(viewport.X * 0.5, viewport.Y * 0.5)
         fov_circle.Size = UDim2.fromOffset(CONFIG.aim.fov * 2, CONFIG.aim.fov * 2)
         fov_stroke.Color = CONFIG.aim.fov_color
-    end
-
-    if minimap_container and minimap_gui and minimap_gui.Enabled then
-        local pos = CONFIG.esp.minimap_position
-        local size = CONFIG.esp.minimap_size
-        local x, y = 20, 20
-        if pos == "topright" then
-            x = viewport.X - size - 20
-            y = 20
-        elseif pos == "bottomleft" then
-            x = 20
-            y = viewport.Y - size - 20
-        elseif pos == "bottomright" then
-            x = viewport.X - size - 20
-            y = viewport.Y - size - 20
-        end
-        minimap_container.Position = UDim2.fromOffset(x, y)
     end
 
 end))
