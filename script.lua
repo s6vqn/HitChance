@@ -1,6 +1,6 @@
 -- =============================================================
 --  DZ METHODS
---  Insert = hide/show menu (rebindable) | U = soft aim | Y = recoil | F2 = ESP | F4 = unload
+--  Insert = hide/show menu (rebindable) | U = soft aim | Y = recoil | K = ESP | F4 = unload
 -- =============================================================
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
@@ -50,7 +50,7 @@ local CONFIG = {
 
     esp = {
         enabled        = true,
-        key            = Enum.KeyCode.F2,
+        key            = Enum.KeyCode.K,
         hp_bar         = true,
         include_npcs   = true,
         team_check     = false,       -- true = hide teammates
@@ -58,11 +58,11 @@ local CONFIG = {
         max_distance   = 5000,
         fade_start     = 100,
         fade_end       = 800,
-        fade_far       = 0.25,
-        strength       = 100,         -- outline strength %, lower = thinner looking outline
-        enemy_color    = Color3.fromRGB(255, 60, 60),
-        team_color     = Color3.fromRGB(80, 220, 120),
-        npc_color      = Color3.fromRGB(255, 60, 60),
+        fade_far       = 0.1,
+        strength       = 90,          -- outline strength %, lower = thinner looking outline
+        enemy_color    = Color3.fromRGB(255, 0, 0),
+        team_color     = Color3.fromRGB(0, 255, 60),
+        npc_color      = Color3.fromRGB(255, 0, 0),
     },
 
     aim = {
@@ -935,23 +935,32 @@ end
 local function recoilRestore()
     for _, e in ipairs(recoilOriginals) do pcall(function() e[1][e[2]] = e[3] end) end
     recoilOriginals = {}
+    R.applied = false
 end
+
+local recoil_warned = false
 
 local function recoilApply()
     recoilRestore()
     local mod = game:GetService("ReplicatedStorage"):FindFirstChild("RecoilPatterns", true)
     if not mod then
-        warn("[DZ] RecoilPatterns not found")
-        return
+        if not recoil_warned then
+            recoil_warned = true
+            warn("[DZ] RecoilPatterns not found - will keep retrying in the background")
+        end
+        return false
     end
     local ok, data = pcall(require, mod)
     if not ok or type(data) ~= "table" then
-        warn("[DZ] RecoilPatterns require failed")
-        return
+        return false
     end
     local okS, count = pcall(recoilScale, data)
-    print(okS and string.format("[DZ] recoil: %d values scaled (x%s). Re-equip the gun if nothing changes.", count, tostring(R.Scale))
-        or ("[DZ] recoil error: " .. tostring(count)))
+    if okS and type(count) == "number" and count > 0 then
+        R.applied = true
+        print(string.format("[DZ] recoil: %d values scaled (x%s). Re-equip the gun if nothing changes.", count, tostring(R.Scale)))
+        return true
+    end
+    return false
 end
 
 do
@@ -1027,14 +1036,151 @@ local function sleep_running(seconds)
     end
 end
 
--- ==== menu: custom DZ METHODS UI (blue theme, no external libraries) ====
+-- ==== saved settings (module level, shared by the menu and the control module) ====
 
 local CFG_FILE = "DZMETHODS_ui.json"
+local HttpService = game:GetService("HttpService")
 
-local function build_menu()
+local SAVED = {}
+pcall(function()
+    if isfile and readfile and isfile(CFG_FILE) then
+        local d = HttpService:JSONDecode(readfile(CFG_FILE))
+        if type(d) == "table" then SAVED = d end
+    end
+end)
+if type(SAVED.keys) ~= "table" then SAVED.keys = {} end
+if type(SAVED.configs) ~= "table" then SAVED.configs = {} end
+-- one-time migration to the bright palette / new defaults (K for ESP, UI size 85%)
+if SAVED.ver ~= 2 then
+    SAVED.ver = 2
+    SAVED.scale = nil
+    if SAVED.keys.esp == "F2" then SAVED.keys.esp = nil end
+    if type(SAVED.cfg) == "table" then
+        for _, grp in ipairs({ "aim", "esp" }) do
+            local g = SAVED.cfg[grp]
+            if type(g) == "table" then
+                g.enemy_color, g.team_color, g.npc_color, g.fov_color = nil, nil, nil, nil
+                g.fade_far, g.strength = nil, nil
+            end
+        end
+    end
+end
+
+local function save_cfg()
+    pcall(function()
+        if writefile then writefile(CFG_FILE, HttpService:JSONEncode(SAVED)) end
+    end)
+end
+
+local function dump_settings()
+    local out = { aim = {}, esp = {}, recoil = { enabled = R.Enabled, scale = R.Scale } }
+    for _, grp in ipairs({ "aim", "esp" }) do
+        for k, v in pairs(CONFIG[grp]) do
+            local tv = typeof(v)
+            if tv == "number" or tv == "boolean" or tv == "string" then
+                out[grp][k] = v
+            elseif tv == "Color3" then
+                out[grp][k] = { math.floor(v.R * 255 + 0.5), math.floor(v.G * 255 + 0.5), math.floor(v.B * 255 + 0.5) }
+            end
+        end
+    end
+    return out
+end
+
+local function apply_cfg(tbl)
+    if type(tbl) ~= "table" then return end
+    for _, grp in ipairs({ "aim", "esp" }) do
+        local src = tbl[grp]
+        if type(src) == "table" then
+            for k, cur in pairs(CONFIG[grp]) do
+                local v = src[k]
+                local tc = typeof(cur)
+                if v ~= nil then
+                    if tc == "Color3" and type(v) == "table" and #v == 3 then
+                        CONFIG[grp][k] = Color3.fromRGB(v[1], v[2], v[3])
+                    elseif (tc == "number" or tc == "boolean" or tc == "string") and type(v) == tc then
+                        CONFIG[grp][k] = v
+                    end
+                end
+            end
+        end
+    end
+    local rc = tbl.recoil
+    if type(rc) == "table" then
+        if type(rc.enabled) == "boolean" then R.Enabled = rc.enabled end
+        if type(rc.scale) == "number" then R.Scale = math.clamp(rc.scale, 0.1, 1) end
+    end
+    if not CONFIG.esp.enabled then pcall(hide_all_esp) end
+    if R.Enabled then pcall(recoilApply) else recoilRestore() end
+end
+
+local UI_FIELDS = { "style", "accent", "scale", "panel", "bg", "bg_vis" }
+
+local function snapshot()
+    local s = { cfg = dump_settings(), keys = {}, ui = {} }
+    for k, v in pairs(SAVED.keys) do s.keys[k] = v end
+    for _, f in ipairs(UI_FIELDS) do s.ui[f] = SAVED[f] end
+    return s
+end
+
+local function apply_snapshot(s)
+    if type(s) ~= "table" then return false end
+    if type(s.cfg) == "table" then apply_cfg(s.cfg) end
+    if type(s.keys) == "table" then
+        SAVED.keys = {}
+        for k, v in pairs(s.keys) do SAVED.keys[k] = v end
+    end
+    if type(s.ui) == "table" then
+        for _, f in ipairs(UI_FIELDS) do SAVED[f] = s.ui[f] end
+    end
+    SAVED.cfg = dump_settings()
+    save_cfg()
+    return true
+end
+
+-- ==== recoil: keep retrying until the recoil module is found and scaled ====
+
+task.spawn(function()
+    local tries = 0
+    while running do
+        if R.Enabled and not R.applied then
+            tries = tries + 1
+            pcall(recoilApply)
+        end
+        sleep_running(tries < 30 and 2 or 10)
+    end
+end)
+
+-- ==== menu: custom DZ METHODS UI (blue theme, no external libraries) ====
+
+local build_menu
+local menu_conns = {}
+local menu_win = nil
+local menu_gen = 0
+local startup_loaded = false
+
+local function bind_m(conn)
+    menu_conns[#menu_conns + 1] = conn
+end
+
+local function rebuild_menu()
+    local vis = ui_window ~= nil and ui_window.Toggle == true
+    for _, c in ipairs(menu_conns) do pcall(function() c:Disconnect() end) end
+    menu_conns = {}
+    if menu_win then pcall(function() menu_win:Destroy() end) end
+    menu_win = nil
+    ui_window = nil
+    for k in pairs(ui_refs) do ui_refs[k] = nil end
+    menu_gen = menu_gen + 1
+    local ok, err = pcall(build_menu, vis)
+    if not ok then print("[DZ] menu rebuild failed:", err) end
+end
+
+function build_menu(start_visible)
     if ui_window then return true end
     local TweenService = game:GetService("TweenService")
-    local HttpService = game:GetService("HttpService")
+    local saved = SAVED
+    local my_gen = menu_gen
 
     local C = {
         bg     = Color3.fromRGB(9, 13, 25),
@@ -1045,12 +1191,12 @@ local function build_menu()
         muted  = Color3.fromRGB(125, 140, 176),
     }
     local ACCENTS = {
-        Color3.fromRGB(56, 132, 255),
-        Color3.fromRGB(80, 190, 255),
-        Color3.fromRGB(95, 105, 255),
-        Color3.fromRGB(0, 200, 230),
-        Color3.fromRGB(150, 210, 255),
-        Color3.fromRGB(30, 90, 220),
+        Color3.fromRGB(0, 110, 255),
+        Color3.fromRGB(0, 255, 255),
+        Color3.fromRGB(170, 0, 255),
+        Color3.fromRGB(255, 0, 0),
+        Color3.fromRGB(0, 255, 60),
+        Color3.fromRGB(255, 0, 200),
     }
     local accent = ACCENTS[1]
     local recolor = {}
@@ -1058,20 +1204,6 @@ local function build_menu()
     local uid_n = 0
     local function uid() uid_n = uid_n + 1 return uid_n end
 
-    -- ---- saved settings (executor file api, optional) ----
-    local saved = {}
-    pcall(function()
-        if isfile and readfile and isfile(CFG_FILE) then
-            local d = HttpService:JSONDecode(readfile(CFG_FILE))
-            if type(d) == "table" then saved = d end
-        end
-    end)
-    if type(saved.keys) ~= "table" then saved.keys = {} end
-    local function save_cfg()
-        pcall(function()
-            if writefile then writefile(CFG_FILE, HttpService:JSONEncode(saved)) end
-        end)
-    end
     local function key_from(name, fallback)
         if type(name) == "string" then
             local ok, k = pcall(function() return Enum.KeyCode[name] end)
@@ -1091,7 +1223,14 @@ local function build_menu()
     CONFIG.esp.key = key_from(saved.keys.esp, CONFIG.esp.key)
     CONFIG.unload_key = key_from(saved.keys.unload, CONFIG.unload_key)
     CONFIG.cursor_key = key_from(saved.keys.cursor, CONFIG.cursor_key)
+
+    -- load saved settings once per injection (skipped when "Auto load" is off)
+    if not startup_loaded then
+        startup_loaded = true
+        if SAVED.auto_load ~= false and type(SAVED.cfg) == "table" then apply_cfg(SAVED.cfg) end
+    end
     ui_window = Window
+    menu_win = nil
 
     local U = { binding = nil, drag = nil, slide = nil }
 
@@ -1141,10 +1280,11 @@ local function build_menu()
         Position = UDim2.new(0, 30, 0.5, -230),
         BackgroundColor3 = C.bg, BorderSizePixel = 0, GroupTransparency = 1, Visible = false,
     }, menu_gui)
+    menu_win = win
     corner(win, 12)
     local winStroke = stroke(win, accent, 1.5, 0.15)
     reg(function() winStroke.Color = accent end)
-    local uiScale = mk("UIScale", { Scale = math.clamp(tonumber(saved.scale) or 1, 0.7, 1.3) }, win)
+    local uiScale = mk("UIScale", { Scale = math.clamp(tonumber(saved.scale) or 0.85, 0.5, 1.3) }, win)
 
     local bgimg = mk("ImageLabel", {
         Name = "Background", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
@@ -1282,6 +1422,15 @@ local function build_menu()
     function Section:AddLabel(text)
         local r = row(self, math.max(18, math.ceil(#text / 34) * 15))
         label(r, text, { Size = UDim2.fromScale(1, 1), TextSize = 12, TextColor3 = C.muted, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+    end
+
+    function Section:AddInfo(text)
+        local l = mk("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+            Text = text or "", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = C.muted, TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, LayoutOrder = uid(),
+        }, self.frame)
+        return { Set = function(t) l.Text = tostring(t) end }
     end
 
     function Section:AddToggle(o)
@@ -1439,7 +1588,7 @@ local function build_menu()
         end
         for i, c in ipairs(o.Colors) do
             local b = mk("TextButton", {
-                Position = UDim2.fromOffset((i - 1) * 25, 22), Size = UDim2.fromOffset(20, 20),
+                Position = UDim2.fromOffset((i - 1) * 23, 22), Size = UDim2.fromOffset(20, 20),
                 BackgroundColor3 = c, Text = "", AutoButtonColor = false,
             }, r)
             corner(b, 5)
@@ -1476,7 +1625,7 @@ local function build_menu()
     end
 
     -- ---- global input plumbing ----
-    bind(UserInputService.InputBegan:Connect(function(input)
+    bind_m(UserInputService.InputBegan:Connect(function(input)
         if U.binding and input.UserInputType == Enum.UserInputType.Keyboard then
             local b = U.binding
             U.binding = nil
@@ -1486,13 +1635,13 @@ local function build_menu()
             b.render()
         end
     end))
-    bind(UserInputService.InputChanged:Connect(function(input)
+    bind_m(UserInputService.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
             if U.drag then pcall(U.drag, input) end
             if U.slide then pcall(U.slide.move, input.Position.X) end
         end
     end))
-    bind(UserInputService.InputEnded:Connect(function(input)
+    bind_m(UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             U.drag = nil
             if U.slide then
@@ -1517,9 +1666,16 @@ local function build_menu()
     end
 
     local SWATCH = {
-        Color3.fromRGB(255, 60, 60), Color3.fromRGB(255, 150, 50), Color3.fromRGB(255, 220, 60),
-        Color3.fromRGB(80, 220, 120), Color3.fromRGB(60, 220, 255), Color3.fromRGB(70, 130, 255),
-        Color3.fromRGB(170, 90, 255), Color3.fromRGB(255, 100, 200), Color3.fromRGB(255, 255, 255),
+        Color3.fromRGB(255, 0, 0),     -- red
+        Color3.fromRGB(255, 128, 0),   -- orange
+        Color3.fromRGB(255, 255, 0),   -- yellow
+        Color3.fromRGB(0, 255, 60),    -- green
+        Color3.fromRGB(0, 255, 255),   -- cyan
+        Color3.fromRGB(0, 110, 255),   -- blue
+        Color3.fromRGB(170, 0, 255),   -- purple
+        Color3.fromRGB(255, 0, 200),   -- pink
+        Color3.fromRGB(255, 255, 255), -- white
+        Color3.fromRGB(0, 0, 0),       -- black
     }
 
     -- ================= AIM =================
@@ -1580,6 +1736,8 @@ local function build_menu()
         Callback = function(v) CONFIG.esp.max_distance = v end })
 
     local sCol = new_section(tVis.left, "Colors")
+    sCol:AddSwatches({ Name = "Chams color (enemy + NPC)", Colors = SWATCH, Default = CONFIG.esp.enemy_color,
+        Callback = function(c) CONFIG.esp.enemy_color = c CONFIG.esp.npc_color = c end })
     sCol:AddSwatches({ Name = "Enemy", Colors = SWATCH, Default = CONFIG.esp.enemy_color, Callback = function(c) CONFIG.esp.enemy_color = c end })
     sCol:AddSwatches({ Name = "Team", Colors = SWATCH, Default = CONFIG.esp.team_color, Callback = function(c) CONFIG.esp.team_color = c end })
     sCol:AddSwatches({ Name = "NPC", Colors = SWATCH, Default = CONFIG.esp.npc_color, Callback = function(c) CONFIG.esp.npc_color = c end })
@@ -1598,7 +1756,7 @@ local function build_menu()
     -- ================= MISC =================
     local tMisc = add_tab("MISC")
     local sGen = new_section(tMisc.left, "General")
-    sGen:AddLabel("Settings are saved to DZMETHODS_ui.json (if your executor supports writefile).")
+    sGen:AddLabel("Everything is saved to DZMETHODS_ui.json in your executor workspace (see the SETTINGS tab).")
     sGen:AddButton({ Name = "Unload script", Risky = true, Callback = unload })
 
     local sKeys = new_section(tMisc.right, "Keybinds")
@@ -1669,9 +1827,6 @@ local function build_menu()
             saved.accent = i
             save_cfg()
         end })
-    sAcc:AddSlider({ Name = "UI scale", Min = 70, Max = 130, Step = 5, Suffix = " %", Default = math.floor((tonumber(saved.scale) or 1) * 100 + 0.5),
-        Callback = function(v) uiScale.Scale = v / 100 end,
-        Commit = function() saved.scale = uiScale.Scale save_cfg() end })
     local panel_alpha = tonumber(saved.panel) or 75
     local function apply_panels()
         for _, p in ipairs(panels) do p.BackgroundTransparency = 1 - panel_alpha / 100 end
@@ -1725,6 +1880,102 @@ local function build_menu()
     sBg:AddButton({ Name = "Clear background", Callback = function() bgBox.Text = "" set_bg("") end })
     sBg:AddLabel("Paste a Roblox decal or image ID and press Enter. file:name.png loads an image from your executor workspace folder (if your executor supports getcustomasset).")
 
+    -- ================= SETTINGS =================
+    local tSet = add_tab("SETTINGS")
+    local sAuto = new_section(tSet.left, "Auto save / load")
+    sAuto:AddToggle({ Name = "Auto save", Default = SAVED.auto_save ~= false,
+        Callback = function(v)
+            SAVED.auto_save = v
+            if v then SAVED.cfg = dump_settings() end
+            save_cfg()
+        end })
+    sAuto:AddToggle({ Name = "Auto load on inject", Default = SAVED.auto_load ~= false,
+        Callback = function(v) SAVED.auto_load = v save_cfg() end })
+    sAuto:AddLabel("With both on, your last setup (sliders, toggles, colors, keybinds, theme) comes back in every game and after every rejoin.")
+
+    local sSize = new_section(tSet.left, "Interface")
+    sSize:AddSlider({ Name = "UI size", Min = 50, Max = 130, Step = 5, Suffix = " %",
+        Default = math.floor(uiScale.Scale * 100 + 0.5),
+        Callback = function(v) uiScale.Scale = v / 100 end,
+        Commit = function() saved.scale = uiScale.Scale save_cfg() end })
+
+    local sCfg = new_section(tSet.right, "Saved configs")
+    local cfg_list = sCfg:AddInfo("")
+    local cfg_status = sCfg:AddInfo("")
+    local cfgBox = sCfg:AddTextBox({ Name = "Config name", Placeholder = "type a name" })
+    local function cfg_names()
+        local n = {}
+        for k in pairs(SAVED.configs) do n[#n + 1] = k end
+        table.sort(n)
+        return n
+    end
+    local function refresh_cfg_list()
+        local n = cfg_names()
+        cfg_list.Set(#n > 0 and ("Saved: " .. table.concat(n, ", ")) or "No saved configs yet.")
+    end
+    local function cfg_name()
+        return ((cfgBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    end
+    refresh_cfg_list()
+    sCfg:AddButton({ Name = "Save config", Callback = function()
+        local name = cfg_name()
+        if name == "" then cfg_status.Set("Type a config name first.") return end
+        SAVED.configs[name] = snapshot()
+        save_cfg()
+        refresh_cfg_list()
+        cfg_status.Set("Saved '" .. name .. "'.")
+    end })
+    sCfg:AddButton({ Name = "Load config", Callback = function()
+        local name = cfg_name()
+        local c = SAVED.configs[name]
+        if not c then cfg_status.Set("No config named '" .. name .. "'.") return end
+        apply_snapshot(c)
+        task.spawn(rebuild_menu)
+    end })
+    sCfg:AddButton({ Name = "Delete config", Risky = true, Callback = function()
+        local name = cfg_name()
+        if SAVED.configs[name] == nil then cfg_status.Set("No config named '" .. name .. "'.") return end
+        SAVED.configs[name] = nil
+        save_cfg()
+        refresh_cfg_list()
+        cfg_status.Set("Deleted '" .. name .. "'.")
+    end })
+    sCfg:AddButton({ Name = "Next saved config", Callback = function()
+        local n = cfg_names()
+        if #n == 0 then return end
+        local cur = cfg_name()
+        local idx = 0
+        for i, v in ipairs(n) do if v == cur then idx = i end end
+        cfgBox.Text = n[idx % #n + 1]
+    end })
+
+    local sShare = new_section(tSet.right, "Move to another device")
+    sShare:AddLabel("Executor files stay on one PC. Copy your code here and import it on the other device.")
+    local share_status = sShare:AddInfo("")
+    sShare:AddButton({ Name = "Copy config code", Callback = function()
+        local ok, js = pcall(function() return HttpService:JSONEncode(snapshot()) end)
+        if not ok then share_status.Set("Could not build the code.") return end
+        local clip = setclipboard or toclipboard
+        if type(clip) == "function" and pcall(clip, js) then
+            share_status.Set("Copied. Paste it into 'Import config code' on the other device.")
+        else
+            print("[DZ] config code:", js)
+            share_status.Set("No clipboard support - the code was printed to the console (F9).")
+        end
+    end })
+    sShare:AddTextBox({ Name = "Import config code", Placeholder = "paste code, press Enter",
+        Callback = function(text)
+            text = tostring(text or "")
+            if text:gsub("%s", "") == "" then return end
+            local ok, d = pcall(function() return HttpService:JSONDecode(text) end)
+            if ok and type(d) == "table" and apply_snapshot(d) then
+                share_status.Set("Imported. Rebuilding UI...")
+                task.spawn(rebuild_menu)
+            else
+                share_status.Set("That code is not valid.")
+            end
+        end })
+
     -- finish
     apply_panels()
     if saved.style and STYLES[saved.style] and saved.style ~= "Navy" then apply_style(saved.style) end
@@ -1732,14 +1983,30 @@ local function build_menu()
     local ia = tonumber(saved.accent)
     if ia and ACCENTS[ia] then set_accent(ACCENTS[ia]) end
     select_tab(tabs[1])
-    Window:SetVisible(true)
+    if start_visible then Window:SetVisible(true) end
+
+    -- autosave: changes are written to disk within ~2 seconds (when "Auto save" is on)
+    local last_json = ""
+    task.spawn(function()
+        while running and my_gen == menu_gen do
+            if SAVED.auto_save ~= false then
+                local ok, js = pcall(function() return HttpService:JSONEncode(dump_settings()) end)
+                if ok and js ~= last_json then
+                    last_json = js
+                    SAVED.cfg = dump_settings()
+                    save_cfg()
+                end
+            end
+            sleep_running(2)
+        end
+    end)
     return true
 end
 
 do
-    local ok, err = pcall(build_menu)
+    local ok, err = pcall(build_menu, false)
     if ok then
-        print("[DZ] DZ METHODS menu ready · window:", tostring(ui_window ~= nil))
+        print("[DZ] DZ METHODS loaded - UI is hidden, press " .. (ui_window and ui_window.HideKey.Name or "Insert") .. " to open it")
     else
         print("[DZ] menu build failed:", err)
     end
@@ -1824,5 +2091,4 @@ genv.DZ_METHODS = {
     end,
 }
 
-print("[DZ] DZ METHODS loaded - Insert = hide/show menu (change in MISC > Keybinds)")
 pcall(resolve_team)
