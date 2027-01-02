@@ -1,342 +1,403 @@
-local _0x3D1E = game:GetService("Players")
-local _0xA0FC = game:GetService("RunService")
-local _0x5920 = game:GetService("TweenService")
-local _0xAFD1 = game:GetService("Lighting")
+-- =============================================================
+--  SYMBIOTE launcher
+--  Pick a version on the first screen.
+--  To skip the screen (auto-execute): getgenv().SYMBIOTE_VERSION = "latest"  -- or "prev" / "old"
+--  made by : mon
+-- =============================================================
+local Players      = game:GetService("Players")
+local RunService   = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting     = game:GetService("Lighting")
+
 if not game:IsLoaded() then game.Loaded:Wait() end
-repeat task.wait() until _0x3D1E.LocalPlayer
-local _0x3971 = _0x3D1E.LocalPlayer
-local _0xC6D8 = (type(getgenv) =="function"and getgenv()) or _G
-if _0xC6D8.SYMBIOTE_Selector and _0xC6D8.SYMBIOTE_Selector.Parent then return end
-local _0x3415 = {}local _0x0FCF = {
-{ key ="latest", name ="LATEST VERSION", tag ="v4.3", y = 86,
-desc ="newest build. soft aim, outline ESP, head dot, kill sound, recoil control, themes, terminal UI"},
-{ key ="prev", name ="PREVIOUS VERSION", tag ="v3.6", y = 156,
-desc ="the build before the big UI update. it won't get updates"},
-{ key ="old", name ="OLD VERSION", tag ="v2", y = 226,
-desc ="the first simple build. super old, ignore it unless you need it"},
+repeat task.wait() until Players.LocalPlayer
+local LP = Players.LocalPlayer
+
+local genv = (type(getgenv) == "function" and getgenv()) or _G
+if genv.SYMBIOTE_Selector and genv.SYMBIOTE_Selector.Parent then return end
+
+local SRC = {}   -- the three versions are stored at the bottom of this file
+
+local VERSIONS = {
+    { key = "latest", name = "LATEST VERSION",   tag = "v4.3", y = 86,
+      desc = "newest build. soft aim, outline ESP, head dot, kill sound, recoil control, themes, terminal UI" },
+    { key = "prev",   name = "PREVIOUS VERSION", tag = "v3.6", y = 156,
+      desc = "the build before the big UI update. it won't get updates" },
+    { key = "old",    name = "OLD VERSION",      tag = "v2",   y = 226,
+      desc = "the first simple build. super old, ignore it unless you need it" },
 }
-local _0x17B2 = {"SYMBIOTE","SYMBIOTE.lua","symbiote :3","S Y M B I O T E","SYMBIOTE v4","made by mon","SYMBIOTE.exe","sym-bi-ote"}
-local _0x66ED = {"chooooosee....","ch00000see....","choo0o0se....","c_oooooose....","chooooo5e...."}
-local _0x0973, _0xFFFC, _0xF7D9 = Color3.fromRGB(120, 255, 120), Color3.new(1, 1, 1), Color3.fromRGB(140, 140, 140)
-local function _0xC93E(class, props, parent)
-local _0x3075 = Instance.new(class)
-for k, v in pairs(props) do _0x3075[k] = v end
-if parent then _0x3075.Parent = parent end
-return _0x3075
+
+local TITLES = { "SYMBIOTE", "SYMBIOTE.lua", "symbiote :3", "S Y M B I O T E", "SYMBIOTE v4", "made by mon", "SYMBIOTE.exe", "sym-bi-ote" }
+local GLITCH_HEAD = { "chooooosee....", "ch00000see....", "choo0o0se....", "c_oooooose....", "chooooo5e...." }
+local GREEN, WHITE, GRAY = Color3.fromRGB(120, 255, 120), Color3.new(1, 1, 1), Color3.fromRGB(140, 140, 140)
+
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
 end
-local function _0xDDE8(_0x3075, _0x2FA4, props)
-pcall(function() _0x5920:Create(_0x3075, TweenInfo.new(_0x2FA4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play() end)
+local function tw(o, t, props)
+    pcall(function() TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play() end)
 end
-local function _0x60D3(_0x72F0, _0x9652) return math.random(_0x72F0, _0x9652) end
-local function _0xD5C2(key)
-local _0xD028 = _0x3415[key]
-if type(_0xD028) ~="string"then warn("[SYMBIOTE] unknown version: ".. tostring(key)) return end
-if type(loadstring) ~="function"then warn("[SYMBIOTE] your executor has no loadstring, so a version cannot be started") return end
-local _0xB525, _0xC163 = loadstring(_0xD028,"=SYMBIOTE_".. key)
-if not _0xB525 then warn("[SYMBIOTE] could not load version '".. key .."': ".. tostring(_0xC163)) return end
-task.spawn(function()
-local _0xFDA4, _0x1534 = pcall(_0xB525)
-if not _0xFDA4 then warn("[SYMBIOTE] version '".. key .."' stopped with an error: ".. tostring(_0x1534)) end
-end)
+local function rnd(a, b) return math.random(a, b) end
+
+local function run_version(key)
+    local src = SRC[key]
+    if type(src) ~= "string" then warn("[SYMBIOTE] unknown version: " .. tostring(key)) return end
+    if type(loadstring) ~= "function" then warn("[SYMBIOTE] your executor has no loadstring, so a version cannot be started") return end
+    local fn, err = loadstring(src, "=SYMBIOTE_" .. key)
+    if not fn then warn("[SYMBIOTE] could not load version '" .. key .. "': " .. tostring(err)) return end
+    task.spawn(function()
+        local ok, e = pcall(fn)
+        if not ok then warn("[SYMBIOTE] version '" .. key .. "' stopped with an error: " .. tostring(e)) end
+    end)
 end
-local function _0x3674()
-local _0xCF91 = _0xC93E("ScreenGui", { Name ="SYMBIOTE_Select", ResetOnSpawn = false, IgnoreGuiInset = true,
-DisplayOrder = 2147483646, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-pcall(function() _0xCF91.ScreenInsets = Enum.ScreenInsets.None end)
-local _0x845D = false
-if type(gethui) =="function"then
-local _0xFDA4, _0x85D5 = pcall(gethui)
-if _0xFDA4 and _0x85D5 then _0x845D = pcall(function() _0xCF91.Parent = _0x85D5 end) end
+
+local function show_selector()
+    local gui = new("ScreenGui", { Name = "SYMBIOTE_Select", ResetOnSpawn = false, IgnoreGuiInset = true,
+        DisplayOrder = 2147483646, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+    pcall(function() gui.ScreenInsets = Enum.ScreenInsets.None end)
+    local placed = false
+    if type(gethui) == "function" then
+        local ok, h = pcall(gethui)
+        if ok and h then placed = pcall(function() gui.Parent = h end) end
+    end
+    if not placed then placed = pcall(function() gui.Parent = game:GetService("CoreGui") end) end
+    if not placed then gui.Parent = LP:WaitForChild("PlayerGui") end
+    genv.SYMBIOTE_Selector = gui
+
+    local blur = new("BlurEffect", { Size = 0 }, Lighting)
+    tw(blur, 0.5, { Size = 18 })
+    local dim = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, gui)
+    tw(dim, 0.4, { BackgroundTransparency = 0.12 })
+
+    local PW, PH = 400, 320
+    local home = UDim2.fromScale(0.5, 0.5)
+    local panel = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = home, Size = UDim2.fromOffset(PW, PH),
+        BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ClipsDescendants = true, BackgroundTransparency = 1 }, gui)
+    local pst = new("UIStroke", { Color = WHITE, Thickness = 2, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, panel)
+    pcall(function() pst.LineJoinMode = Enum.LineJoinMode.Miter end)
+    tw(panel, 0.35, { BackgroundTransparency = 0 })
+    tw(pst, 0.35, { Transparency = 0.2 })
+
+    -- falling binary in the background
+    local rain = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 10,
+        TextColor3 = WHITE, TextTransparency = 0.88, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+        Text = "", ZIndex = 1 }, panel)
+    local lines = {}
+    local function rline()
+        local t = {}
+        for i = 1, 96 do t[i] = (rnd(1, 9) == 1) and " " or tostring(rnd(0, 1)) end
+        return table.concat(t)
+    end
+    for i = 1, 27 do lines[i] = rline() end
+    rain.Text = table.concat(lines, "\n")
+
+    -- top strip
+    local strip = new("Frame", { Size = UDim2.new(1, 0, 0, 12), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 3 }, panel)
+    local head = new("TextLabel", { Size = UDim2.new(1, -8, 1, 0), Position = UDim2.fromOffset(4, 0), BackgroundTransparency = 1, Font = Enum.Font.Code,
+        TextSize = 9, TextColor3 = Color3.new(0, 0, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = GLITCH_HEAD[1], ZIndex = 4 }, strip)
+
+    local title = new("TextLabel", { Position = UDim2.fromOffset(150, 30), Size = UDim2.fromOffset(200, 16), BackgroundTransparency = 1,
+        Font = Enum.Font.Code, TextSize = 14, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Right, Text = "SYMBIOTE", ZIndex = 4 }, panel)
+    new("TextLabel", { Position = UDim2.fromOffset(110, 48), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Font = Enum.Font.Code,
+        TextSize = 10, TextColor3 = Color3.fromRGB(180, 180, 180), TextXAlignment = Enum.TextXAlignment.Right, Text = "choose your version", ZIndex = 4 }, panel)
+
+    local close = new("TextButton", { Position = UDim2.fromOffset(352, 22), Size = UDim2.fromOffset(34, 22), BackgroundColor3 = WHITE,
+        BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 15, TextColor3 = WHITE, Text = "X", AutoButtonColor = false, ZIndex = 5 }, panel)
+
+    local busy, loading = false, false
+    local function glitch(off)
+        if off and off > 0 then
+            panel.Position = UDim2.new(0.5, (rnd(0, 1) == 0 and -off or off), 0.5, (rnd(0, 1) == 0 and -off or off))
+        else
+            panel.Position = home
+        end
+    end
+    local function shut(after, force)
+        if busy and not force then return end
+        if not gui.Parent then return end
+        busy = true
+        tw(blur, 0.3, { Size = 0 })
+        tw(dim, 0.3, { BackgroundTransparency = 1 })
+        tw(panel, 0.3, { BackgroundTransparency = 1 })
+        tw(pst, 0.3, { Transparency = 1 })
+        for _, d in ipairs(panel:GetDescendants()) do
+            if d:IsA("TextLabel") or d:IsA("TextButton") then tw(d, 0.3, { TextTransparency = 1 }) end
+            if d:IsA("Frame") then tw(d, 0.3, { BackgroundTransparency = 1 }) end
+        end
+        task.wait(0.4)
+        pcall(function() gui:Destroy() end)
+        pcall(function() blur:Destroy() end)
+        genv.SYMBIOTE_Selector = nil
+        if after then after() end
+    end
+    close.MouseEnter:Connect(function() tw(close, 0.15, { BackgroundTransparency = 0.7, TextColor3 = Color3.new(0, 0, 0) }) glitch(rnd(2, 6)) task.delay(0.1, function() glitch(0) end) end)
+    close.MouseLeave:Connect(function() tw(close, 0.15, { BackgroundTransparency = 1, TextColor3 = WHITE }) end)
+    close.MouseButton1Click:Connect(function() shut() end)
+
+    -- loading screen: it checks the files, the executor and the game, compiles the chosen version, starts it and waits for its menu
+    local function begin_load(v)
+        if busy then return end
+        busy = true
+        loading = true
+        for _ = 1, 4 do glitch(rnd(4, 10)) task.wait(0.04) glitch(0) task.wait(0.03) end
+        for _, c in ipairs(panel:GetChildren()) do
+            if c ~= rain and c ~= strip and not c:IsA("UIStroke") then pcall(function() c:Destroy() end) end
+        end
+        head.Text = "Loading... please wait :p"
+        tw(panel, 0.5, { Size = UDim2.fromOffset(557, 254) })
+        task.wait(0.55)
+        local LW, LH = 557, 254
+        local logs, slots = {}, {}
+        for i = 1, 3 do
+            slots[i] = new("TextLabel", { Position = UDim2.fromOffset(8, 28 + (i - 1) * 36), Size = UDim2.fromOffset(LW - 16, 14), BackgroundTransparency = 1,
+                Font = Enum.Font.Code, TextSize = 10, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 4 }, panel)
+        end
+        local function say(text)
+            logs[#logs + 1] = text
+            local n = #logs
+            for i = 1, 3 do slots[i].Text = logs[n - 3 + i] or "" end
+        end
+        new("TextLabel", { Position = UDim2.fromOffset(10, 168), Size = UDim2.fromOffset(300, 44), BackgroundTransparency = 1, Font = Enum.Font.Code,
+            TextSize = 38, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Text = "SYMBIOTE", ZIndex = 4 }, panel)
+        new("TextLabel", { Position = UDim2.fromOffset(12, 212), Size = UDim2.fromOffset(300, 12), BackgroundTransparency = 1, Font = Enum.Font.Code,
+            TextSize = 9, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Text = v.tag .. "  |  made by mon", ZIndex = 4 }, panel)
+        local pct = new("TextLabel", { Position = UDim2.fromOffset(LW - 210, 186), Size = UDim2.fromOffset(200, 14), BackgroundTransparency = 1, Font = Enum.Font.Code,
+            TextSize = 10, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Right, Text = "0%", ZIndex = 4 }, panel)
+        local bar = new("TextLabel", { Position = UDim2.fromOffset(LW - 250, 202), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Font = Enum.Font.Code,
+            TextSize = 10, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Right, Text = "", ZIndex = 4 }, panel)
+        new("Frame", { Position = UDim2.fromOffset(8, LH - 16), Size = UDim2.new(1, -16, 0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 4 }, panel)
+        local bin = new("TextLabel", { Position = UDim2.fromOffset(LW - 260, LH - 14), Size = UDim2.fromOffset(250, 12), BackgroundTransparency = 1, Font = Enum.Font.Code,
+            TextSize = 9, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Right, Text = "", ZIndex = 4 }, panel)
+        task.spawn(function()
+            while gui.Parent do
+                local t = {}
+                for i = 1, 3 do
+                    local b = {}
+                    for j = 1, 8 do b[j] = tostring(rnd(0, 1)) end
+                    t[i] = table.concat(b)
+                end
+                bin.Text = table.concat(t, " ")
+                task.wait(0.15)
+            end
+        end)
+        local function setp(p)
+            p = math.clamp(p, 0, 100)
+            local n = math.floor(p / 100 * 28 + 0.5)
+            bar.Text = "[" .. string.rep("|", n) .. string.rep(" ", 28 - n) .. "]"
+            pct.Text = math.floor(p) .. "%"
+        end
+        setp(0)
+
+        local skipped = false
+        local function mkbtn(parent, text, x, y, w, z, cb)
+            local b = new("TextButton", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, 20), BackgroundTransparency = 1, Font = Enum.Font.Code,
+                TextSize = 12, TextColor3 = WHITE, Text = text, AutoButtonColor = false, ZIndex = z }, parent)
+            b.MouseEnter:Connect(function() tw(b, 0.12, { TextColor3 = GREEN }) end)
+            b.MouseLeave:Connect(function() tw(b, 0.12, { TextColor3 = WHITE }) end)
+            b.MouseButton1Click:Connect(cb)
+            return b
+        end
+        local popup
+        local skipBtn
+        skipBtn = mkbtn(panel, "[ skip ]", LW - 96, 219, 86, 6, function()
+            if popup or skipped then return end
+            popup = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(LW / 2, LH / 2), Size = UDim2.fromOffset(380, 124),
+                BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 20 }, panel)
+            local ps = new("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, popup)
+            pcall(function() ps.LineJoinMode = Enum.LineJoinMode.Miter end)
+            new("TextLabel", { Position = UDim2.fromOffset(10, 14), Size = UDim2.new(1, -20, 0, 56), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 12,
+                TextColor3 = WHITE, TextWrapped = true, Text = "Skip the loading screen?\nSYMBIOTE keeps starting in the background\nand the menu shows up by itself.", ZIndex = 21 }, popup)
+            mkbtn(popup, "[ skip >:D ]", 24, 86, 150, 21, function()
+                skipped = true
+                pcall(function() popup:Destroy() end)
+                popup = nil
+            end)
+            mkbtn(popup, "[ no, wait :/ ]", 206, 86, 150, 21, function()
+                pcall(function() popup:Destroy() end)
+                popup = nil
+            end)
+        end)
+
+        local prechecks
+        -- 1) files
+        prechecks = function()
+        setp(5)
+        local has_cfg, file_api = false, false
+        pcall(function()
+            if type(isfile) == "function" then
+                file_api = true
+                has_cfg = isfile("SYMBIOTE_ui.json") or isfile("DZMETHODS_ui.json")
+            end
+        end)
+        say(file_api and (has_cfg and "[Files]: SYMBIOTE_ui.json found. your saved settings will load" or "[Files]: no saved settings yet. defaults will be used")
+            or "[Files]: this executor has no file access. settings will not be saved")
+        task.wait(0.25)
+        if skipped then return end
+        -- 2) executor
+        setp(20)
+        local en = "unknown"
+        if type(identifyexecutor) == "function" then
+            local ok, a = pcall(identifyexecutor)
+            if ok and a then en = tostring(a) end
+        end
+        local have, total = 0, 0
+        for _, n in ipairs({ "gethui", "writefile", "readfile", "isfile", "loadstring", "setclipboard", "getcustomasset" }) do
+            total = total + 1
+            if type(genv[n]) == "function" or type(_G[n]) == "function" or pcall(function() return type(getfenv()[n]) == "function" and true or error("x") end) then have = have + 1 end
+        end
+        say("[Load]: executor " .. en .. " (" .. have .. "/" .. total .. " features found)")
+        task.wait(0.25)
+        if skipped then return end
+        -- 3) game
+        setp(35)
+        local t0 = os.clock()
+        while not workspace.CurrentCamera and os.clock() - t0 < 5 do task.wait() end
+        say("[Game]: place " .. tostring(game.PlaceId) .. ", player " .. LP.Name .. ", camera " .. (workspace.CurrentCamera and "ready" or "not ready yet"))
+        task.wait(0.25)
+        end
+        prechecks()
+        -- 4) compile
+        setp(50)
+        local src = SRC[v.key]
+        local fn, err
+        if type(loadstring) == "function" and type(src) == "string" then fn, err = loadstring(src, "=SYMBIOTE_" .. v.key) end
+        if not fn then
+            say("[Error]: could not read " .. v.tag .. ": " .. tostring(err or "no loadstring"))
+            setp(50)
+            task.wait(3)
+            shut(nil, true)
+            return
+        end
+        say("[Load]: " .. v.name .. " " .. v.tag .. " read (" .. math.floor(#src / 1024) .. " KB)")
+        if not skipped then task.wait(0.25) end
+        -- 5) start and wait for the menu
+        setp(65)
+        local before = genv.DZ_METHODS
+        task.spawn(function()
+            local ok, e = pcall(fn)
+            if not ok then warn("[SYMBIOTE] version '" .. v.key .. "' stopped with an error: " .. tostring(e)) end
+        end)
+        say("[Load]: starting " .. v.tag .. ", building the menu...")
+        local w0 = os.clock()
+        while not skipped and os.clock() - w0 < 12 do
+            local d = genv.DZ_METHODS
+            if d ~= nil and d ~= before then break end
+            setp(65 + 30 * math.min((os.clock() - w0) / 8, 1))
+            task.wait(0.05)
+        end
+        if skipped then
+            shut(nil, true)
+            return
+        end
+        if popup then pcall(function() popup:Destroy() end) popup = nil end
+        local ready = genv.DZ_METHODS ~= nil and genv.DZ_METHODS ~= before
+        setp(100)
+        say(ready and "[Load]: done" or "[Load]: still starting (slow game)")
+        task.wait(0.5)
+        -- started screen
+        for _, sl in ipairs(slots) do sl.Text = "" end
+        pcall(function() skipBtn:Destroy() end)
+        head.Text = "Started"
+        new("TextLabel", { Position = UDim2.fromOffset(0, 52), Size = UDim2.fromOffset(LW, 44), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 34,
+            TextColor3 = GREEN, Text = "STARTED", ZIndex = 6 }, panel)
+        new("TextLabel", { Position = UDim2.fromOffset(20, 100), Size = UDim2.fromOffset(LW - 40, 32), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 11,
+            TextColor3 = Color3.fromRGB(200, 200, 200), TextWrapped = true, ZIndex = 6,
+            Text = ready and ("SYMBIOTE " .. v.tag .. " is running. Press Insert to open the menu.") or "Still starting on a slow game. The menu will show up by itself." }, panel)
+        mkbtn(panel, "[ open menu ]", LW / 2 - 150, 140, 140, 6, function()
+            pcall(function()
+                local d = genv.DZ_METHODS
+                if d and d.toggle_menu then d.toggle_menu() end
+            end)
+            shut(nil, true)
+        end)
+        mkbtn(panel, "[ close ]", LW / 2 + 10, 140, 140, 6, function() shut(nil, true) end)
+        task.delay(10, function() if gui.Parent then shut(nil, true) end end)
+    end
+
+    for _, v in ipairs(VERSIONS) do
+        local btn = new("TextButton", { Position = UDim2.fromOffset(16, v.y), Size = UDim2.fromOffset(300, 44), BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, ZIndex = 5 }, panel)
+        local l1 = new("TextLabel", { Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 12, TextColor3 = WHITE,
+            TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = "> " .. v.name .. "  [ " .. v.tag .. " ]", ZIndex = 6 }, btn)
+        local l2 = new("TextLabel", { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 10,
+            TextColor3 = GRAY, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = "  " .. v.desc, ZIndex = 6 }, btn)
+        btn.MouseEnter:Connect(function()
+            tw(l1, 0.15, { TextColor3 = GREEN })
+            tw(l2, 0.15, { TextColor3 = Color3.fromRGB(180, 255, 180) })
+            glitch(rnd(2, 6)) task.delay(0.1, function() glitch(0) end)
+        end)
+        btn.MouseLeave:Connect(function()
+            tw(l1, 0.15, { TextColor3 = WHITE })
+            tw(l2, 0.15, { TextColor3 = GRAY })
+        end)
+        btn.MouseButton1Click:Connect(function()
+            begin_load(v)
+        end)
+    end
+
+    -- bottom line, skip tip and binary
+    new("Frame", { Position = UDim2.fromOffset(8, 292), Size = UDim2.new(1, -16, 0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 4 }, panel)
+    new("TextLabel", { Position = UDim2.fromOffset(10, 298), Size = UDim2.fromOffset(190, 12), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 8,
+        TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Text = "skip: getgenv().SYMBIOTE_VERSION", ZIndex = 4 }, panel)
+    new("TextLabel", { Position = UDim2.fromOffset(200, 298), Size = UDim2.fromOffset(190, 14), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 10,
+        TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Right, Text = "01000010 01001001 01001111", ZIndex = 4 }, panel)
+
+    -- life: rain, title cycle, glitch
+    task.spawn(function()
+        while gui.Parent do
+            lines[rnd(1, #lines)] = rline()
+            rain.Text = table.concat(lines, "\n")
+            task.wait(0.12)
+        end
+    end)
+    task.spawn(function()
+        local last = os.clock()
+        while gui.Parent do
+            if os.clock() - last > rnd(4, 8) then
+                tw(title, 0.3, { TextTransparency = 1 })
+                task.wait(0.3)
+                title.Text = TITLES[rnd(1, #TITLES)]
+                tw(title, 0.3, { TextTransparency = 0 })
+                last = os.clock()
+            end
+            task.wait(0.5)
+        end
+    end)
+    task.spawn(function()
+        while gui.Parent and not loading do
+            if rnd(1, 100) <= 55 then
+                glitch(rnd(2, 8))
+                head.Text = GLITCH_HEAD[rnd(1, #GLITCH_HEAD)]
+                task.wait(rnd(1, 4) / 10)
+                glitch(0)
+                head.Text = GLITCH_HEAD[1]
+            end
+            task.wait(1.5)
+        end
+    end)
+    for _ = 1, 5 do   -- short glitchy intro
+        glitch(rnd(4, 10))
+        task.wait(0.05)
+        glitch(0)
+        task.wait(0.03)
+    end
 end
-if not _0x845D then _0x845D = pcall(function() _0xCF91.Parent = game:GetService("CoreGui") end) end
-if not _0x845D then _0xCF91.Parent = _0x3971:WaitForChild("PlayerGui") end
-_0xC6D8.SYMBIOTE_Selector = _0xCF91
-local _0x43AF = _0xC93E("BlurEffect", { Size = 0 }, _0xAFD1)
-_0xDDE8(_0x43AF, 0.5, { Size = 18 })
-local _0x3F5D = _0xC93E("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, _0xCF91)
-_0xDDE8(_0x3F5D, 0.4, { BackgroundTransparency = 0.12 })
-local _0x4C81, _0xAF5E = 400, 320
-local _0x8D90 = UDim2.fromScale(0.5, 0.5)
-local _0x3ADB = _0xC93E("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = _0x8D90, Size = UDim2.fromOffset(_0x4C81, _0xAF5E),
-BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ClipsDescendants = true, BackgroundTransparency = 1 }, _0xCF91)
-local _0xF544 = _0xC93E("UIStroke", { Color = _0xFFFC, Thickness = 2, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, _0x3ADB)
-pcall(function() _0xF544.LineJoinMode = Enum.LineJoinMode.Miter end)
-_0xDDE8(_0x3ADB, 0.35, { BackgroundTransparency = 0 })
-_0xDDE8(_0xF544, 0.35, { Transparency = 0.2 })local _0x3C37 = _0xC93E("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 10,
-TextColor3 = _0xFFFC, TextTransparency = 0.88, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-Text ="", ZIndex = 1 }, _0x3ADB)
-local _0x091A = {}
-local function _0xC91A()
-local _0x2FA4 = {}
-for i = 1, 96 do _0x2FA4[i] = (_0x60D3(1, 9) == 1) and" "or tostring(_0x60D3(0, 1)) end
-return table.concat(_0x2FA4)
+
+local function start()
+    local pick = genv.SYMBIOTE_VERSION
+    if type(pick) == "string" and SRC[pick] then
+        run_version(pick)
+    else
+        show_selector()
+    end
 end
-for i = 1, 27 do _0x091A[i] = _0xC91A() end
-_0x3C37.Text = table.concat(_0x091A,"\n")local _0x9A2D = _0xC93E("Frame", { Size = UDim2.new(1, 0, 0, 12), BackgroundColor3 = _0xFFFC, BorderSizePixel = 0, ZIndex = 3 }, _0x3ADB)
-local _0x943D = _0xC93E("TextLabel", { Size = UDim2.new(1, -8, 1, 0), Position = UDim2.fromOffset(4, 0), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 9, TextColor3 = Color3.new(0, 0, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = _0x66ED[1], ZIndex = 4 }, _0x9A2D)
-local _0xDAB5 = _0xC93E("TextLabel", { Position = UDim2.fromOffset(150, 30), Size = UDim2.fromOffset(200, 16), BackgroundTransparency = 1,
-Font = Enum.Font.Code, TextSize = 14, TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Right, Text ="SYMBIOTE", ZIndex = 4 }, _0x3ADB)
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(110, 48), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 10, TextColor3 = Color3.fromRGB(180, 180, 180), TextXAlignment = Enum.TextXAlignment.Right, Text ="choose your version", ZIndex = 4 }, _0x3ADB)
-local _0xA583 = _0xC93E("TextButton", { Position = UDim2.fromOffset(352, 22), Size = UDim2.fromOffset(34, 22), BackgroundColor3 = _0xFFFC,
-BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 15, TextColor3 = _0xFFFC, Text ="X", AutoButtonColor = false, ZIndex = 5 }, _0x3ADB)
-local _0xFC82, _0xC710 = false, false
-local function _0x3F11(off)
-if off and off > 0 then
-_0x3ADB.Position = UDim2.new(0.5, (_0x60D3(0, 1) == 0 and -off or off), 0.5, (_0x60D3(0, 1) == 0 and -off or off))
-else
-_0x3ADB.Position = _0x8D90
-end
-end
-local function _0x6C97(after, force)
-if _0xFC82 and not force then return end
-if not _0xCF91.Parent then return end
-_0xFC82 = true
-_0xDDE8(_0x43AF, 0.3, { Size = 0 })
-_0xDDE8(_0x3F5D, 0.3, { BackgroundTransparency = 1 })
-_0xDDE8(_0x3ADB, 0.3, { BackgroundTransparency = 1 })
-_0xDDE8(_0xF544, 0.3, { Transparency = 1 })
-for _, _0x5BE4 in ipairs(_0x3ADB:GetDescendants()) do
-if _0x5BE4:IsA("TextLabel") or _0x5BE4:IsA("TextButton") then _0xDDE8(_0x5BE4, 0.3, { TextTransparency = 1 }) end
-if _0x5BE4:IsA("Frame") then _0xDDE8(_0x5BE4, 0.3, { BackgroundTransparency = 1 }) end
-end
-task.wait(0.4)
-pcall(function() _0xCF91:Destroy() end)
-pcall(function() _0x43AF:Destroy() end)
-_0xC6D8.SYMBIOTE_Selector = nil
-if after then after() end
-end
-_0xA583.MouseEnter:Connect(function() _0xDDE8(_0xA583, 0.15, { BackgroundTransparency = 0.7, TextColor3 = Color3.new(0, 0, 0) }) _0x3F11(_0x60D3(2, 6)) task.delay(0.1, function() _0x3F11(0) end) end)
-_0xA583.MouseLeave:Connect(function() _0xDDE8(_0xA583, 0.15, { BackgroundTransparency = 1, TextColor3 = _0xFFFC }) end)
-_0xA583.MouseButton1Click:Connect(function() _0x6C97() end)local function _0xC4C1(v)
-if _0xFC82 then return end
-_0xFC82 = true
-_0xC710 = true
-for _ = 1, 4 do _0x3F11(_0x60D3(4, 10)) task.wait(0.04) _0x3F11(0) task.wait(0.03) end
-for _, c in ipairs(_0x3ADB:GetChildren()) do
-if c ~= _0x3C37 and c ~= _0x9A2D and not c:IsA("UIStroke") then pcall(function() c:Destroy() end) end
-end
-_0x943D.Text ="Loading... please wait :p"_0xDDE8(_0x3ADB, 0.5, { Size = UDim2.fromOffset(557, 254) })
-task.wait(0.55)
-local _0x0751, _0x0FF9 = 557, 254
-local _0x488B, _0x0C71 = {}, {}
-for i = 1, 3 do
-_0x0C71[i] = _0xC93E("TextLabel", { Position = UDim2.fromOffset(8, 28 + (i - 1) * 36), Size = UDim2.fromOffset(_0x0751 - 16, 14), BackgroundTransparency = 1,
-Font = Enum.Font.Code, TextSize = 10, TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Left, Text ="", ZIndex = 4 }, _0x3ADB)
-end
-local function _0x6D1D(text)
-_0x488B[#_0x488B + 1] = text
-local _0xA2DD = #_0x488B
-for i = 1, 3 do _0x0C71[i].Text = _0x488B[_0xA2DD - 3 + i] or""end
-end
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(10, 168), Size = UDim2.fromOffset(300, 44), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 38, TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Left, Text ="SYMBIOTE", ZIndex = 4 }, _0x3ADB)
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(12, 212), Size = UDim2.fromOffset(300, 12), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 9, TextColor3 = _0xF7D9, TextXAlignment = Enum.TextXAlignment.Left, Text = v.tag .."  |  made by mon", ZIndex = 4 }, _0x3ADB)
-local _0x2DD5 = _0xC93E("TextLabel", { Position = UDim2.fromOffset(_0x0751 - 210, 186), Size = UDim2.fromOffset(200, 14), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 10, TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Right, Text ="0%", ZIndex = 4 }, _0x3ADB)
-local _0xC8F7 = _0xC93E("TextLabel", { Position = UDim2.fromOffset(_0x0751 - 250, 202), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 10, TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Right, Text ="", ZIndex = 4 }, _0x3ADB)
-_0xC93E("Frame", { Position = UDim2.fromOffset(8, _0x0FF9 - 16), Size = UDim2.new(1, -16, 0, 1), BackgroundColor3 = _0xFFFC, BorderSizePixel = 0, ZIndex = 4 }, _0x3ADB)
-local _0xDCCF = _0xC93E("TextLabel", { Position = UDim2.fromOffset(_0x0751 - 260, _0x0FF9 - 14), Size = UDim2.fromOffset(250, 12), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 9, TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Right, Text ="", ZIndex = 4 }, _0x3ADB)
-task.spawn(function()
-while _0xCF91.Parent do
-local _0x2FA4 = {}
-for i = 1, 3 do
-local _0x9652 = {}
-for j = 1, 8 do _0x9652[j] = tostring(_0x60D3(0, 1)) end
-_0x2FA4[i] = table.concat(_0x9652)
-end
-_0xDCCF.Text = table.concat(_0x2FA4," ")
-task.wait(0.15)
-end
-end)
-local function _0xE010(p)
-p = math.clamp(p, 0, 100)
-local _0xA2DD = math.floor(p / 100 * 28 + 0.5)
-_0xC8F7.Text ="[".. string.rep("|", _0xA2DD) .. string.rep(" ", 28 - _0xA2DD) .."]"_0x2DD5.Text = math.floor(p) .."%"end
-_0xE010(0)
-local _0xD720 = false
-local function _0x347C(parent, text, x, y, w, z, cb)
-local _0x9652 = _0xC93E("TextButton", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, 20), BackgroundTransparency = 1, Font = Enum.Font.Code,
-TextSize = 12, TextColor3 = _0xFFFC, Text = text, AutoButtonColor = false, ZIndex = z }, parent)
-_0x9652.MouseEnter:Connect(function() _0xDDE8(_0x9652, 0.12, { TextColor3 = _0x0973 }) end)
-_0x9652.MouseLeave:Connect(function() _0xDDE8(_0x9652, 0.12, { TextColor3 = _0xFFFC }) end)
-_0x9652.MouseButton1Click:Connect(cb)
-return _0x9652
-end
-local _0xE982
-local _0xFE6C
-_0xFE6C = _0x347C(_0x3ADB,"[ skip ]", _0x0751 - 96, 219, 86, 6, function()
-if _0xE982 or _0xD720 then return end
-_0xE982 = _0xC93E("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(_0x0751 / 2, _0x0FF9 / 2), Size = UDim2.fromOffset(380, 124),
-BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 20 }, _0x3ADB)
-local _0xEBAA = _0xC93E("UIStroke", { Color = _0xFFFC, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, _0xE982)
-pcall(function() _0xEBAA.LineJoinMode = Enum.LineJoinMode.Miter end)
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(10, 14), Size = UDim2.new(1, -20, 0, 56), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 12,
-TextColor3 = _0xFFFC, TextWrapped = true, Text ="Skip the loading screen?\nSYMBIOTE keeps starting in the background\nand the menu shows up by itself.", ZIndex = 21 }, _0xE982)
-_0x347C(_0xE982,"[ skip >:D ]", 24, 86, 150, 21, function()
-_0xD720 = true
-pcall(function() _0xE982:Destroy() end)
-_0xE982 = nil
-end)
-_0x347C(_0xE982,"[ no, wait :/ ]", 206, 86, 150, 21, function()
-pcall(function() _0xE982:Destroy() end)
-_0xE982 = nil
-end)
-end)
-local _0x036B_0x036B = function()
-_0xE010(5)
-local _0x8EA7, _0xF266 = false, false
-pcall(function()
-if type(isfile) =="function"then
-_0xF266 = true
-_0x8EA7 = isfile("SYMBIOTE_ui.json") or isfile("DZMETHODS_ui.json")
-end
-end)
-_0x6D1D(_0xF266 and (_0x8EA7 and"[Files]: SYMBIOTE_ui.json found. your saved settings will load"or"[Files]: no saved settings yet. defaults will be used")
-or"[Files]: this executor has no file access. settings will not be saved")
-task.wait(0.25)
-if _0xD720 then return end_0xE010(20)
-local _0x593B ="unknown"if type(identifyexecutor) =="function"then
-local _0xFDA4, _0x72F0 = pcall(identifyexecutor)
-if _0xFDA4 and _0x72F0 then _0x593B = tostring(_0x72F0) end
-end
-local _0x76DA, _0x94DC = 0, 0
-for _, _0xA2DD in ipairs({"gethui","writefile","readfile","isfile","loadstring","setclipboard","getcustomasset"}) do
-_0x94DC = _0x94DC + 1
-if type(_0xC6D8[_0xA2DD]) =="function"or type(_G[_0xA2DD]) =="function"or pcall(function() return type(getfenv()[_0xA2DD]) =="function"and true or error("x") end) then _0x76DA = _0x76DA + 1 end
-end
-_0x6D1D("[Load]: executor ".. _0x593B .." (".. _0x76DA .."/".. _0x94DC .." features found)")
-task.wait(0.25)
-if _0xD720 then return end_0xE010(35)
-local _0xEE7F = os.clock()
-while not workspace.CurrentCamera and os.clock() - _0xEE7F < 5 do task.wait() end
-_0x6D1D("[Game]: place ".. tostring(game.PlaceId) ..", player ".. _0x3971.Name ..", camera ".. (workspace.CurrentCamera and"ready"or"not ready yet"))
-task.wait(0.25)
-end
-_0x036B()_0xE010(50)
-local _0xD028 = _0x3415[v.key]
-local _0xB525, _0xC163
-if type(loadstring) =="function"and type(_0xD028) =="string"then _0xB525, _0xC163 = loadstring(_0xD028,"=SYMBIOTE_".. v.key) end
-if not _0xB525 then
-_0x6D1D("[Error]: could not read ".. v.tag ..": ".. tostring(_0xC163 or"no loadstring"))
-_0xE010(50)
-task.wait(3)
-_0x6C97(nil, true)
-return
-end
-_0x6D1D("[Load]: ".. v.name .." ".. v.tag .." read (".. math.floor(#_0xD028 / 1024) .." KB)")
-if not _0xD720 then task.wait(0.25) end_0xE010(65)
-local _0x93F0 = _0xC6D8.DZ_METHODS
-task.spawn(function()
-local _0xFDA4, _0x1534 = pcall(_0xB525)
-if not _0xFDA4 then warn("[SYMBIOTE] version '".. v.key .."' stopped with an error: ".. tostring(_0x1534)) end
-end)
-_0x6D1D("[Load]: starting ".. v.tag ..", building the menu...")
-local _0x6D00 = os.clock()
-while not _0xD720 and os.clock() - _0x6D00 < 12 do
-local _0x5BE4 = _0xC6D8.DZ_METHODS
-if _0x5BE4 ~= nil and _0x5BE4 ~= _0x93F0 then break end
-_0xE010(65 + 30 * math.min((os.clock() - _0x6D00) / 8, 1))
-task.wait(0.05)
-end
-if _0xD720 then
-_0x6C97(nil, true)
-return
-end
-if _0xE982 then pcall(function() _0xE982:Destroy() end) _0xE982 = nil end
-local _0x0802 = _0xC6D8.DZ_METHODS ~= nil and _0xC6D8.DZ_METHODS ~= _0x93F0
-_0xE010(100)
-_0x6D1D(_0x0802 and"[Load]: done"or"[Load]: still starting (slow game)")
-task.wait(0.5)for _, sl in ipairs(_0x0C71) do sl.Text =""end
-pcall(function() _0xFE6C:Destroy() end)
-_0x943D.Text ="Started"_0xC93E("TextLabel", { Position = UDim2.fromOffset(0, 52), Size = UDim2.fromOffset(_0x0751, 44), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 34,
-TextColor3 = _0x0973, Text ="STARTED", ZIndex = 6 }, _0x3ADB)
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(20, 100), Size = UDim2.fromOffset(_0x0751 - 40, 32), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 11,
-TextColor3 = Color3.fromRGB(200, 200, 200), TextWrapped = true, ZIndex = 6,
-Text = _0x0802 and ("SYMBIOTE ".. v.tag .." is running. Press Insert to open the menu.") or"Still starting on a slow game. The menu will show up by itself."}, _0x3ADB)
-_0x347C(_0x3ADB,"[ open menu ]", _0x0751 / 2 - 150, 140, 140, 6, function()
-pcall(function()
-local _0x5BE4 = _0xC6D8.DZ_METHODS
-if _0x5BE4 and _0x5BE4.toggle_menu then _0x5BE4.toggle_menu() end
-end)
-_0x6C97(nil, true)
-end)
-_0x347C(_0x3ADB,"[ close ]", _0x0751 / 2 + 10, 140, 140, 6, function() _0x6C97(nil, true) end)
-task.delay(10, function() if _0xCF91.Parent then _0x6C97(nil, true) end end)
-end
-for _, v in ipairs(_0x0FCF) do
-local _0xE712 = _0xC93E("TextButton", { Position = UDim2.fromOffset(16, v.y), Size = UDim2.fromOffset(300, 44), BackgroundTransparency = 1,
-Text ="", AutoButtonColor = false, ZIndex = 5 }, _0x3ADB)
-local _0x136D = _0xC93E("TextLabel", { Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 12, TextColor3 = _0xFFFC,
-TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text ="> ".. v.name .."  [ ".. v.tag .." ]", ZIndex = 6 }, _0xE712)
-local _0x42BD = _0xC93E("TextLabel", { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 10,
-TextColor3 = _0xF7D9, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text ="  ".. v.desc, ZIndex = 6 }, _0xE712)
-_0xE712.MouseEnter:Connect(function()
-_0xDDE8(_0x136D, 0.15, { TextColor3 = _0x0973 })
-_0xDDE8(_0x42BD, 0.15, { TextColor3 = Color3.fromRGB(180, 255, 180) })
-_0x3F11(_0x60D3(2, 6)) task.delay(0.1, function() _0x3F11(0) end)
-end)
-_0xE712.MouseLeave:Connect(function()
-_0xDDE8(_0x136D, 0.15, { TextColor3 = _0xFFFC })
-_0xDDE8(_0x42BD, 0.15, { TextColor3 = _0xF7D9 })
-end)
-_0xE712.MouseButton1Click:Connect(function()
-_0xC4C1(v)
-end)
-end_0xC93E("Frame", { Position = UDim2.fromOffset(8, 292), Size = UDim2.new(1, -16, 0, 1), BackgroundColor3 = _0xFFFC, BorderSizePixel = 0, ZIndex = 4 }, _0x3ADB)
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(10, 298), Size = UDim2.fromOffset(190, 12), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 8,
-TextColor3 = _0xF7D9, TextXAlignment = Enum.TextXAlignment.Left, Text ="skip: getgenv().SYMBIOTE_VERSION", ZIndex = 4 }, _0x3ADB)
-_0xC93E("TextLabel", { Position = UDim2.fromOffset(200, 298), Size = UDim2.fromOffset(190, 14), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 10,
-TextColor3 = _0xFFFC, TextXAlignment = Enum.TextXAlignment.Right, Text ="01000010 01001001 01001111", ZIndex = 4 }, _0x3ADB)task.spawn(function()
-while _0xCF91.Parent do
-_0x091A[_0x60D3(1, #_0x091A)] = _0xC91A()
-_0x3C37.Text = table.concat(_0x091A,"\n")
-task.wait(0.12)
-end
-end)
-task.spawn(function()
-local _0x96AF = os.clock()
-while _0xCF91.Parent do
-if os.clock() - _0x96AF > _0x60D3(4, 8) then
-_0xDDE8(_0xDAB5, 0.3, { TextTransparency = 1 })
-task.wait(0.3)
-_0xDAB5.Text = _0x17B2[_0x60D3(1, #_0x17B2)]
-_0xDDE8(_0xDAB5, 0.3, { TextTransparency = 0 })
-_0x96AF = os.clock()
-end
-task.wait(0.5)
-end
-end)
-task.spawn(function()
-while _0xCF91.Parent and not _0xC710 do
-if _0x60D3(1, 100) <= 55 then
-_0x3F11(_0x60D3(2, 8))
-_0x943D.Text = _0x66ED[_0x60D3(1, #_0x66ED)]
-task.wait(_0x60D3(1, 4) / 10)
-_0x3F11(0)
-_0x943D.Text = _0x66ED[1]
-end
-task.wait(1.5)
-end
-end)
-for _ = 1, 5 do_0x3F11(_0x60D3(4, 10))
-task.wait(0.05)
-_0x3F11(0)
-task.wait(0.03)
-end
-end
-local function _0x0A3D()
-local _0x8053 = _0xC6D8.SYMBIOTE_VERSION
-if type(_0x8053) =="string"and _0x3415[_0x8053] then
-_0xD5C2(_0x8053)
-else
-_0x3674()
-end
-end_0x3415.latest =[====[
+
+
+-- ===== version: latest =====
+SRC.latest = [====[
 -- =============================================================
 --  SYMBIOTE
 --  Insert = hide/show menu (rebindable) | U = soft aim | Y = recoil | K = ESP | F4 = unload
@@ -3926,7 +3987,10 @@ genv.DZ_METHODS = {
 }
 
 pcall(resolve_team)
-]====]_0x3415.prev =[====[
+]====]
+
+-- ===== version: prev =====
+SRC.prev = [====[
 -- =============================================================
 --  DROPZONE METHODS
 --  Insert = hide/show menu (rebindable) | U = soft aim | Y = recoil | K = ESP | F4 = unload
@@ -6855,7 +6919,10 @@ genv.DZ_METHODS = {
 
 pcall(resolve_team)
 
-]====]_0x3415.old =[====[
+]====]
+
+-- ===== version: old =====
+SRC.old = [====[
 -- =============================================================
 --  DZ METHODS
 --  Insert = hide/show menu (rebindable) | U = soft aim | Y = recoil | F2 = ESP | F4 = unload
