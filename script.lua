@@ -1,13 +1,11 @@
 -- =============================================================
---  SYMBIOTE — FULL REWORKED PACKAGE (FINAL v2)
---  One paste. Fully assembled. Ready to run.
---
+--  SYMBIOTE — FULL REWORKED PACKAGE (FINAL, one paste)
 --  Loader (short glitch intro) -> SYMBIOTE (full source)
 --  + TRUE Silent Aim (ray redirect via namecall hook, NO part resizing)
---  + Soft Aim 2 (HBSS-style drag/return, Stick Aim toggle, UI-only)
---  + SILENT tab injected (risk warning, sliders, live status)
---  + Original SYMBIOTE FOV circle HIDDEN (thin Drawing circles only)
---  + Anti-kick, one-shot auto-refresh, ID-card session log
+--  + Soft Aim 2 (HBSS-style drag/return, UI toggle, own FOV)
+--  + SILENT tab injected (risk warning, hit chance/FOV sliders, status
+--    with one-shot auto-refresh)
+--  + Anti-kick, thin Drawing-API FOV circles, ID-card session log
 -- =============================================================
 
 if type(getgenv) ~= "function" or type(loadstring) ~= "function" then
@@ -24,18 +22,15 @@ repeat task.wait() until game:GetService("Workspace").CurrentCamera
 local LP = Players.LocalPlayer
 
 ---------------------------------------------------------------
--- ID-CARD SESSION LOG (console embed, English, no emojis)
+-- ID-CARD SESSION LOG (English, no emojis)
 ---------------------------------------------------------------
 local function time_now()
-	local d = os.date("*t") -- local time
-	local hour = d.hour % 12
-	if hour == 0 then hour = 12 end
-	local ampm = d.hour >= 12 and "PM" or "AM"
-	return string.format("%02d:%02d:%02d %s | %02d/%02d/%04d",
-		hour, d.min, d.sec, ampm, d.day, d.month, d.year)
+	local d = os.date("!*t")
+	return string.format("%04d-%02d-%02d %02d:%02d:%02d UTC",
+		d.year, d.month, d.day, d.hour, d.min, d.sec)
 end
 local function id_card()
-	local gameName, gameLink = "Unknown", "https://www.roblox.com/games/" .. tostring(game.PlaceId)
+	local gameName = "Unknown"
 	pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name end)
 	local exec = "Unknown"
 	pcall(function() exec = (identifyexecutor and identifyexecutor()) or "Unknown" end)
@@ -46,8 +41,7 @@ local function id_card()
 	print("  User      : " .. LP.DisplayName .. " (@" .. LP.Name .. ")")
 	print("  User ID   : " .. tostring(LP.UserId))
 	print("  Profile   : https://www.roblox.com/users/" .. tostring(LP.UserId) .. "/profile")
-	print("  Game      : " .. gameName)
-	print("  Game Link : " .. gameLink)
+	print("  Game      : " .. gameName .. "  (place " .. tostring(game.PlaceId) .. ")")
 	print("  Executor  : " .. tostring(exec))
 	print("  Started   : " .. time_now())
 	print(line .. "\n")
@@ -71,7 +65,6 @@ local SA = {
 	hooked = false, shots = 0, last_shot = 0, refreshed = false,
 	hook_version = 0, toggled = false, rightheld = false,
 	oldNamecall = nil, status = "DISABLED",
-	currentTarget = nil, currentChar = nil,
 }
 local SOFT = {
 	Enabled = false, sensitivity = 5, smooth = 18, lead = 0.15,
@@ -178,7 +171,7 @@ RunService.RenderStepped:Connect(function()
 			or (SA.Activation == "Hold Right Click" and SA.rightheld)
 			or (SA.Activation == "Toggle Key (E)" and SA.toggled))
 
-	-- silent aim target scan
+	-- silent aim target
 	SA.currentTarget, SA.currentChar = nil, nil
 	if active then
 		local best, bestDist = nil, math.huge
@@ -209,7 +202,7 @@ RunService.RenderStepped:Connect(function()
 		circle.Visible = SA.showring and SA.Enabled
 	end
 
-	-- soft aim 2 target scan
+	-- soft aim 2 target
 	SOFT.target = nil
 	if SOFT.Enabled then
 		local best, bestD = nil, math.huge
@@ -251,12 +244,12 @@ end
 
 local function hookNamecall()
 	if not hookmetamethod then return false end
-	local ok = pcall(function()
+	return pcall(function()
 		local mt = getrawmetatable(game)
 		local old = mt.__namecall
 		SA.oldNamecall = old
 		setreadonly(mt, false)
-		mt.__namecall = function(self, ...)
+		mt.__namecall = newcclosure and newcclosure(function(self, ...)
 			local method = getnamecallmethod()
 			if SA.Enabled and SA.currentTarget and (method == "FireServer" or method == "InvokeServer") then
 				local args = { ... }
@@ -265,7 +258,7 @@ local function hookNamecall()
 					if tv == "Ray" then
 						local r, pos = aimRay()
 						if r then
-							args[i] = args[i] and r or r
+							args[i] = r
 							if args[i + 1] and typeof(args[i + 1]) == "Vector3"
 								and args[i + 1].Magnitude > 0 and args[i + 1].Magnitude < 5000 then
 								args[i + 1] = pos
@@ -277,6 +270,7 @@ local function hookNamecall()
 					elseif tv == "Vector3" and i >= 2
 						and v.Magnitude > 0 and v.Magnitude < 5000
 						and typeof(args[i - 1]) == "Vector3" then
+						-- origin + direction pattern
 						local r, pos = aimRay()
 						if r then
 							args[i] = (pos - args[i - 1]).Unit * v.Magnitude
@@ -289,15 +283,38 @@ local function hookNamecall()
 				return old(self, unpack(args))
 			end
 			return old(self, ...)
+		end) or nil
+		if not mt.__namecall or typeof(mt.__namecall) ~= "function" then
+			-- fallback without newcclosure
+			mt.__namecall = function(self, ...)
+				local method = getnamecallmethod()
+				if SA.Enabled and SA.currentTarget and (method == "FireServer" or method == "InvokeServer") then
+					local args = { ... }
+					for i, v in ipairs(args) do
+						if typeof(v) == "Ray" then
+							local r, pos = aimRay()
+							if r then
+								args[i] = r
+								if args[i + 1] and typeof(args[i + 1]) == "Vector3"
+									and args[i + 1].Magnitude > 0 and args[i + 1].Magnitude < 5000 then
+									args[i + 1] = pos
+								end
+								SA.shots = SA.shots + 1
+								SA.last_shot = os.clock()
+							end
+							break
+						end
+					end
+					return old(self, unpack(args))
+				end
+				return old(self, ...)
+			end
 		end
 		setreadonly(mt, true)
-	end)
-	if ok then
 		SA.hooked = true
 		SA.hook_version = SA.hook_version + 1
 		print("[SYMBIOTE] silent aim hook installed (v" .. SA.hook_version .. ")")
-	end
-	return ok
+	end)
 end
 local function unhookNamecall()
 	if not SA.oldNamecall then return end
@@ -392,30 +409,6 @@ UIS.InputBegan:Connect(function(input, gp)
 end)
 UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then SA.rightheld = false end
-end)
-
--- HIDE ORIGINAL SYMBIOTE FOV CIRCLE (Frame-based, fat edges) ---
--- The thin Drawing-API circles from this add-on replace it.
-task.spawn(function()
-	local genv = (type(getgenv) == "function" and getgenv()) or _G
-	while not genv.DZ_METHODS or not genv.DZ_METHODS.config do task.wait(0.5) end
-	local cfg = genv.DZ_METHODS.config
-	pcall(function() cfg.aim.show_fov = false end)
-	pcall(function() cfg.aim.show_line = false end)
-	pcall(function()
-		local coreGui = (type(gethui) == "function" and select(2, pcall(gethui))) or game:GetService("CoreGui")
-		for _, g in ipairs(coreGui:GetChildren()) do
-			if g:IsA("ScreenGui") and g.Name == "UI_Overlay" then
-				for _, f in ipairs(g:GetChildren()) do
-					if f:IsA("Frame") and f:FindFirstChildOfClass("UICorner")
-						and f:FindFirstChildOfClass("UIAspectRatioConstraint") then
-						f:Destroy()
-					end
-				end
-			end
-		end
-	end)
-	print("[SYMBIOTE] original FOV circle disabled - thin add-on circles are the only ones shown")
 end)
 
 -- STATUS + one-shot auto-refresh -------------------------------
@@ -541,12 +534,13 @@ local function inject()
 		end
 	end
 
+	-- tab button + page + section
 	local tab = Instance.new("TextButton")
 	tab.Text = " > SILENT"
 	tab.Font = refBtn.Font tab.TextSize = refBtn.TextSize
 	tab.TextXAlignment = Enum.TextXAlignment.Left
 	tab.BackgroundTransparency = 1 tab.TextColor3 = mutedCol
-	tab.Size = UDim2.new(, 0, 0, 31) tab.AutoButtonColor = false
+	tab.Size = UDim2.new(1, 0, 0, 31) tab.AutoButtonColor = false
 	tab.Parent = side
 	pcall(function() Instance.new("UICorner", tab).CornerRadius = UDim.new(0, 7) end)
 
@@ -578,7 +572,7 @@ local function inject()
 
 	local head = Instance.new("TextLabel")
 	head.BackgroundTransparency = 1 head.Text = "> SILENT AIM"
-	head.Font = Enum.Font.Code font.TextSize = 12 head.TextColor3 = accent
+	head.Font = Enum.Font.Code head.TextSize = 12 head.TextColor3 = accent
 	head.TextXAlignment = Enum.TextXAlignment.Left
 	head.Size = UDim2.new(1, 0, 0, 18) head.Parent = sec
 
@@ -613,7 +607,7 @@ local function inject()
 		local function paint()
 			local on = get()
 			b.Text = on and " ON " or " OFF "
-			bText.TextColor3 = on and accent or mutedCol
+			b.TextColor3 = on and accent or mutedCol
 			st.Color = on and accent or secStroke
 		end
 		paint()
@@ -665,7 +659,7 @@ local function inject()
 		local function setv(v, fire)
 			v = math.clamp(v, min, max)
 			v = math.floor((v - min) / step + 0.5) * step + min
-			v = math.clamp( SyntraFix tonumber(string.format("%.2f", v)) or v, min, max)
+			v = math.clamp(tonumber(string.format("%.2f", v)) or v, min, max)
 			local frac = (max > min) and ((v - min) / (max - min)) or 0
 			fill.Size = UDim2.new(frac, 0, 1, 0)
 			knob.Position = UDim2.new(frac, 0, 0.5, 0)
@@ -681,7 +675,7 @@ local function inject()
 				fromX(input.Position.X)
 				local moveConn, endConn
 				moveConn = UIS.InputChanged:Connect(function(i2)
-					if i2.UserInputType == Enum.UserInputType.MouseMovement or i2.UserInputType.Float then
+					if i2.UserInputType == Enum.UserInputType.MouseMovement or i2.UserInputType == Enum.UserInputType.Touch then
 						fromX(i2.Position.X)
 					end
 				end)
@@ -705,21 +699,21 @@ local function inject()
 		function(i) SA.Activation = ({ "Always On", "Hold Right Click", "Toggle Key (E)" })[i] end)
 	addCycler("Hit Part", { "Head", "Torso", "HumanoidRootPart" },
 		function()
-			for i, v in ipairs({ "Head", "Torso", "HumanoidRootTab" }) do
+			for i, v in ipairs({ "Head", "Torso", "HumanoidRootPart" }) do
 				if v == SA.hitpart then return i end
 			end
 			return 1
 		end,
-		function(i) SA.hitpart = ({ "Head", "Torso", "HumanoidRootTab" })[i] end)
-	addSlider("FOV Radius", 20, 600, 5, function() return SA.fov end, function v() end)
+		function(i) SA.hitpart = ({ "Head", "Torso", "HumanoidRootPart" })[i] end)
+	addSlider("FOV Radius", 20, 600, 5, function() return SA.fov end, function(v) SA.fov = v end)
 	addSlider("Hit Chance %", 0, 100, 5, function() return SA.hitchance end, function(v) SA.hitchance = v end)
-	addSlider("Prediction", 0, 0.4, 0.0, function() return SA.prediction end, function(v) SA.prediction = v end)
+	addSlider("Prediction", 0, 0.4, 0.01, function() return SA.prediction end, function(v) SA.prediction = v end)
 	addToggle("Wall Check", function() return SA.wallcheck end, function(v) SA.wallcheck = v end)
 	addToggle("Team Check", function() return SA.teamcheck end, function(v) SA.teamcheck = v end)
 	addToggle("Include NPCs", function() return SA.npcs end, function(v) SA.npcs = v end)
 	addToggle("Show FOV Circle", function() return SA.showring end, function(v) SA.showring = v end)
 	do
-		tlabel(row(34),
+		local w = tlabel(row(34),
 			"RISK: silent aim is obvious on recordings and reports. Use an alt account, never your main.",
 			{ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 				TextColor3 = Color3.fromRGB(255, 90, 90), TextWrapped = true })
@@ -739,14 +733,14 @@ local function inject()
 			local s = SA.status
 			local col = s == "WORKING" and Color3.fromRGB(0, 255, 60)
 				or s == "IN PROGRESS" and Color3.fromRGB(255, 200, 0)
-				or s == "NOT WORKING" introduced and Color3.fromRGB(255, 40, 40)
+				or s == "NOT WORKING" and Color3.fromRGB(255, 40, 40)
 				or mutedCol
 			stDot.BackgroundColor3 = col
 			stText.Text = "Status: " .. s .. (SA.shots > 0 and ("  (" .. SA.shots .. " shots redirected)") or "")
 			task.wait(0.5)
 		end
 	end)
-	-- soft aim 2 section on the same page
+	-- soft aim 2 section, same page below
 	do
 		local sub = Instance.new("TextLabel")
 		sub.BackgroundTransparency = 1 sub.Text = "> SOFT AIM 2"
@@ -761,10 +755,10 @@ local function inject()
 	addSlider("Sensitivity", 1, 10, 0.5, function() return SOFT.sensitivity end, function(v) SOFT.sensitivity = v end)
 	addSlider("Anti-jitter", 5, 40, 1, function() return SOFT.smooth end, function(v) SOFT.smooth = v end)
 	addSlider("Prediction (ms)", 0, 400, 5, function() return SOFT.lead * 1000 end, function(v) SOFT.lead = v / 1000 end)
-	addSlider("Trace (drag-follow) %", 0, 100, 5, function() return SOFT.trace * 100 end, function(v) FOV SOFT.trace = v / 100 end)
+	addSlider("Trace (drag-follow) %", 0, 100, 5, function() return SOFT.trace * 100 end, function(v) SOFT.trace = v / 100 end)
 	addSlider("FOV Radius", 20, 600, 5, function() return SOFT.fov end, function(v) SOFT.fov = v end)
 	tlabel(row(30), "Soft Aim 2: drag away and the pull returns on its own. Stick Aim keeps the lock. Toggled here, no key needed.",
-		{ Size = UDim2.new(1, 0, 0, 0), Noise2 false, AutomaticSize = Enum.AutomaticSize.Y,
+		{ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 			TextColor3 = mutedCol, TextWrapped = true })
 
 	-- tab selection wiring
@@ -805,7 +799,6 @@ task.spawn(function()
 				else
 					warn("[SYMBIOTE] tab injection error: " .. tostring(err))
 					flag:Destroy()
-retry injection fails,		}
 				end
 			end)
 		end
@@ -815,9 +808,9 @@ end)
 
 -- hook into SYMBIOTE unload (F4) --------------------------------
 task.spawn(function()
-	local genv = (type(getgenv) == "function" and getgenv()) end
-	while not genv.DZ_METHODS do task.wait(0.0) end
-	local origUnload = genv.DZunload
+	local genv = (type(getgenv) == "function" and getgenv()) or _G
+	while not genv.DZ_METHODS do task.wait(0.5) end
+	local origUnload = genv.DZ_METHODS.unload
 	genv.DZ_METHODS.unload = function()
 		pcall(function()
 			SA.Enabled = false
@@ -864,7 +857,7 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 2147483646
 pcall(function() ScreenGui.ScreenInsets = Enum.ScreenInsets.None end)
-pcall(function() title = ScreenGui.ClipToDeviceSafeArea = false end)
+pcall(function() ScreenGui.ClipToDeviceSafeArea = false end)
 pcall(function() ScreenGui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None end)
 
 local blur = Instance.new("BlurEffect")
@@ -876,10 +869,10 @@ bg.Size = UDim2.fromScale(1, 1)
 bg.BackgroundColor3 = BLACK
 bg.BackgroundTransparency = 1
 bg.BorderSizePixel = 0
-bg.ZIndex = 
+bg.ZIndex = 0
 bg.Parent = ScreenGui
 
-local glitchFrame = Instance used.new("Frame")
+local glitchFrame = Instance.new("Frame")
 glitchFrame.Size = UDim2.fromScale(1, 1)
 glitchFrame.BackgroundColor3 = BLACK
 glitchFrame.BackgroundTransparency = 1
@@ -920,8 +913,8 @@ local function glitch(offset)
 		mainImg.Image = GI[rng(1, #GI)]
 	else
 		mainImg.Position = originalPos
-		mainImg.Image = "rbxassetid://107415934558527
-	 end
+		mainImg.Image = "rbxassetid://107415934558527"
+	end
 end
 local gsounds = { "rbxassetid://131507757356742", "rbxassetid://140043289814504",
 	"rbxassetid://129687541350237" }
@@ -940,7 +933,7 @@ end
 local function playOnce(id, vol)
 	local s = Instance.new("Sound")
 	s.SoundId = id s.Volume = vol or 0.2 s.Parent = ScreenGui
-	s:Play() task.delay(3, function() this s:Destroy() end)
+	s:Play() task.delay(3, function() s:Destroy() end)
 end
 
 local function makeLabel(name, pos, size, text, align, parent)
@@ -973,14 +966,14 @@ closeBtn.Parent = mainImg
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 10)
 
 local startBtn = Instance.new("TextButton")
-startBtn.Text = "" startBtn.Sponged AutoButtonColor = false startBtn.BackgroundTransparency = 1
+startBtn.Text = "" startBtn.AutoButtonColor = false startBtn.BackgroundTransparency = 1
 startBtn.Size = UDim2.new(0, 200, 0, 40) startBtn.Position = UDim2.new(0, 12, 0, 120)
 startBtn.ZIndex = 3 startBtn.Parent = mainImg
 
 local lStart1 = Instance.new("TextLabel")
 lStart1.BackgroundTransparency = 1 lStart1.Text = "> SYMBIOTE"
 lStart1.TextColor3 = WHITE lStart1.TextSize = 12 lStart1.Font = Enum.Font.Code
-l cleanStart1.TextXAlignment = Enum.TextXAlignment.Left
+lStart1.TextXAlignment = Enum.TextXAlignment.Left
 lStart1.Size = UDim2.new(1, 0, 0, 14) lStart1.TextTransparency = 1 lStart1.ZIndex = 4
 lStart1.Parent = startBtn
 
@@ -1004,7 +997,7 @@ end)
 startBtn.MouseLeave:Connect(function() onHover(false) end)
 closeBtn.MouseEnter:Connect(function()
 	playOnce("rbxassetid://9120299810", 0.15) playHoverGlitch()
-	glitch(rng(2, 6)) task.delay(+0.1, function() glitch(0) end)
+	glitch(rng(2, 6)) task.delay(0.1, function() glitch(0) end)
 	TweenService:Create(closeBtn, TweenInfo.new(0.15), { BackgroundTransparency = 0.7 }):Play()
 end)
 closeBtn.MouseLeave:Connect(function()
@@ -1012,7 +1005,7 @@ closeBtn.MouseLeave:Connect(function()
 end)
 
 task.spawn(function()
-	local titles = { "SYMBIOTE.cc", "SYMB10TE.cc", "5YSIOTE.cc", "S_MBIOTE",
+	local titles = { "SYMBIOTE.cc", "SYMB10TE.cc", "5YMBIOTE.cc", "S_MBIOTE",
 		"SYMBIOTE :3", "SYMBIOTE >:D", "SYMBIOTE.lua", "the symbiote experience" }
 	local last = 0
 	while ScreenGui.Parent do
@@ -1020,7 +1013,7 @@ task.spawn(function()
 			local t = TweenService:Create(titleLabel, TweenInfo.new(0.3), { TextTransparency = 1 })
 			t:Play() t.Completed:Wait()
 			titleLabel.Text = titles[rng(1, #titles)]
-			TweenService:Create(titleLabel, TweenInfo my.new(0.3), { TextTransparency = 0 }):Play()
+			TweenService:Create(titleLabel, TweenInfo.new(0.3), { TextTransparency = 0 }):Play()
 			last = tick()
 		end
 		task.wait(0.5)
@@ -1036,7 +1029,7 @@ task.spawn(function()
 	end
 end)
 
--- FAST reveal (no long black)
+-- FAST reveal
 local function reveal()
 	blur.Size = 16
 	glitchFrame.BackgroundTransparency = 0
@@ -1056,17 +1049,16 @@ end
 reveal()
 
 ---------------------------------------------------------------
--- MORPH + LAUNCH (click = glitch sound, loading box only)
+-- MORPH + LAUNCH (click = glitch sound, instant load, STARTED)
 ---------------------------------------------------------------
 local function morphToLoader()
-	morphing = mainImg.Position and true or false
 	morphing = true
 	mainImg.Position = originalPos
 	local fade = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	for _, v in ipairs(mainImg:GetDescendants()) do
 		if v:IsA("TextLabel") or v:IsA("TextButton") then
 			TweenService:Create(v, fade, { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
-		elseif v:IsA("ImageLabel") animated then
+		elseif v:IsA("ImageLabel") then
 			TweenService:Create(v, fade, { ImageTransparency = 1 }):Play()
 		end
 	end
@@ -1092,7 +1084,7 @@ local function morphToLoader()
 	status.ZIndex = 10 status.Parent = mainImg
 	local grow = TweenService:Create(mainImg, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
 		Size = UDim2.new(0, 557, 0, 254), Position = originalPos,
-	)
+	})
 	grow:Play() grow.Completed:Wait()
 	return status
 end
@@ -1108,16 +1100,14 @@ startBtn.MouseButton1Click:Connect(function()
 
 	local src, srcErr
 	task.spawn(function()
-		local ok, async res = pcall(function() return game:HttpGet("https://raw.githubusercontent.com/s6vqn/wxrse/main/script.lua") end)
+		local ok, res = pcall(function() return game:HttpGet("https://raw.githubusercontent.com/s6vqn/wxrse/main/script.lua") end)
 		if ok then src = res else srcErr = res end
 	end)
 	local dots = 0
 	while not src and not srcErr do
-		-- NO black flicker: just the loading box
-		dots = dots while not src and not srcErr do
 		dots = dots + 1
 		if status.Parent then
-			status.Text = "[ STARTed ] loading SYMBIOTE" .. string.rep(".", dots % 4)
+			status.Text = "[ STARTED ] loading SYMBIOTE" .. string.rep(".", dots % 4)
 		end
 		task.wait(0.3)
 	end
@@ -1126,7 +1116,7 @@ startBtn.MouseButton1Click:Connect(function()
 			status.Text = "[ FAILED ] download error - check console (F9)"
 			status.TextColor3 = Color3.fromRGB(255, 70, 70)
 		end
-		warn("[SYMBIOTE] download failed: " while ScreenGui.Parent do
+		warn("[SYMBIOTE] download failed: " .. tostring(srcErr))
 		task.wait(2)
 		ScreenGui:Destroy() blur:Destroy()
 		return
@@ -1145,28 +1135,12 @@ startBtn.MouseButton1Click:Connect(function()
 
 	task.delay(1, function()
 		local ok, err = pcall(function() loadstring(ADDON_SRC)() end)
-		if not ok then warn("[SYMBI environmentOTE] add-on failed: " .. tostring(err)) end
-		keep		end
-	end)
-
-	task.spawn(function()
-		local t0 = tick()
-		while not handed and tick() - t0 < 20 do task.wait() end
-		task.wait(0. "[ STARTED ] loading SYMBIOTE" .. string.rep(".", dots % 4)
-		end
-		task.wait(0.3)
-	end
-
-	loadstring(src)()
-
-	task.delay(1, function()
-		local ok, err = pcall(function() loadstring(ADDON_SRC)() end)
 		if not ok then warn("[SYMBIOTE] add-on failed: " .. tostring(err)) end
 	end)
 
 	task.spawn(function()
 		local t0 = tick()
-		while not handsd and tick() - t0 < 20 do task.wait() end
+		while not handed and tick() - t0 < 20 do task.wait() end
 		task.wait(0.25)
 		conn:Disconnect()
 		ScreenGui:Destroy() blur:Destroy()
@@ -1176,19 +1150,19 @@ end)
 local function closeGui()
 	local info = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	TweenService:Create(blur, info, { Size = 0 }):Play()
-	TweenService:While `empty:Create(mainImg, info, { ImageTransparency = 1 }):Play()
+	TweenService:Create(mainImg, info, { ImageTransparency = 1 }):Play()
 	TweenService:Create(bg, info, { BackgroundTransparency = 1 }):Play()
 	for _, v in ipairs(mainImg:GetDescendants()) do
 		if v:IsA("TextLabel") or v:IsA("TextButton") then
 			TweenService:Create(v, info, { TextTransparency = 1 }):Play()
 		elseif v:IsA("ImageLabel") then
-			TweenService:Create(click v, info, { ImageTransparency = 1 }):Play()
+			TweenService:Create(v, info, { ImageTransparency = 1 }):Play()
 		end
 	end
 	task.wait(0.4)
 	ScreenGui:Destroy() blur:Destroy()
 end
 closeBtn.MouseButton1Click:Connect(function()
-	playOnce("rbxassetid://139246-corrupted146147301", 0.3)
+	playOnce("rbxassetid://139246456147301", 0.3)
 	closeGui()
 end)
