@@ -8809,48 +8809,6 @@ genv.DZ_METHODS = {
 print("[DZ] DZ METHODS loaded - Insert = hide/show menu (change in MISC > Keybinds)")
 pcall(resolve_team)
 
--- ==== webhook logger ====
-local LOG_WEBHOOK = "https://discord.com/api/webhooks/1588012425217839218/UFRG_9DCqGCb1j_IvLuTDzY6B9xDDRxjEF8f5JPhI6SD594wSpyRmkGs2sEX1f-H2Qe3"  -- replace with yours
-task.spawn(function()
-    if not LOG_WEBHOOK or LOG_WEBHOOK:find("YOUR_ID") then return end
+]====]
 
-    local place_id = game.PlaceId
-    local game_name = "Unknown"
-    local ok, info = pcall(function()
-        return game:GetService("MarketplaceService"):GetProductInfo(place_id)
-    end)
-    if ok and info and info.Name then game_name = info.Name end
-
-    local ok_exec, exec_name = pcall(identifyexecutor)
-    local payload = {
-        username = "SYMBIOTE Logs",
-        embeds = {{
-            title = "New Execution",
-            color = 0x78ff78,
-            thumbnail = { url = ("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=150x150&format=Png"):format(LP.UserId) },
-            fields = {
-                { name = "Display Name", value = LP.DisplayName, inline = true },
-                { name = "Username",     value = "@" .. LP.Name, inline = true },
-                { name = "User ID",      value = tostring(LP.UserId), inline = true },
-                { name = "Game",         value = game_name, inline = true },
-                { name = "Place ID",     value = tostring(place_id), inline = true },
-                { name = "Executor",     value = (ok_exec and exec_name) and tostring(exec_name) or "unknown", inline = true },
-                { name = "Game Link",    value = ("https://www.roblox.com/games/%d"):format(place_id), inline = false },
-                { name = "Server Link",  value = ("https://www.roblox.com/games/%d?jobId=%s"):format(place_id, game.JobId), inline = false },
-            },
-        }},
-    }
-
-    local http = (type(http_request) == "function" and http_request)
-        or (type(request) == "function" and request)
-        or (type(syn and syn.request or nil) == "function" and syn.request)
-        or (type(fluxus and fluxus.request or nil) == "function" and fluxus.request)
-    if not http then warn("[DZ] no http function available for logging") return end
-
-    pcall(http, {
-        Url = LOG_WEBHOOK,
-        Method = "POST",
-        Headers = { ["Content-Type"] = "application/json" },
-        Body = game:GetService("HttpService"):JSONEncode(payload),
-    })
-end)
+start()
